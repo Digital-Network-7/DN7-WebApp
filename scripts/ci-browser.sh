@@ -3,6 +3,10 @@
 # fixture credentials out of public job logs. Report only the failed suite.
 set -eu
 export CI=true
+# e2e:live uses Vite preview from dist. This job has its own checkout, and
+# the isolated SSH and SFTP bundles are built in separate temporary trees.
+npm run build
+test -s dist/index.html
 run_suite() {
     printf 'Testing %s using %s\n' "$1" "$2"
     if ! DN7_BROWSER="$2" npm run "$1" >/dev/null 2>&1; then
