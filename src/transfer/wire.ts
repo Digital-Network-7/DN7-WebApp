@@ -1,3 +1,4 @@
+import tr46 from 'tr46'
 import { z } from 'zod'
 import { decimal, encoder, ensure, scalar, timestamp, uuid } from '../api/wire'
 import type { Catalog } from '../api/models'
@@ -48,27 +49,36 @@ export const create = z.discriminatedUnion('operation', [
 ])
 export type Create = z.infer<typeof create>
 
+// A URL parser may accept invalid ASCII-encoded IDNs. Match the Core V1
+// reference reader explicitly, independent of browser or Node ICU versions.
+export function validFileHost(name: string) {
+  if (z.ipv4().safeParse(name).success) return true
+  if (name.startsWith('['))
+    return (
+      name.endsWith(']') &&
+      z.ipv6().safeParse(name.slice(1, -1)).success &&
+      !/^\[::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}\]$/.test(name)
+    )
+  if (name.length > 253 || !/^[a-z0-9.-]+$/.test(name) || name.endsWith('.')) return false
+  if (/^(?:[0-9]+|0x[0-9a-f]*)$/.test(name.split('.').at(-1)!)) return false
+  return (
+    tr46.toASCII(name, {
+      useSTD3ASCIIRules: true,
+      checkHyphens: true,
+      checkBidi: true,
+      checkJoiners: true,
+      verifyDNSLength: true,
+    }) === name
+  )
+}
 export function validOrigin(raw: string) {
   try {
     const target = new URL(raw)
-    const name = target.hostname
     return (
       target.protocol === 'https:' &&
       target.origin === raw &&
       target.port !== '0' &&
-      !name.endsWith('.') &&
-      !/^\[::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}\]$/.test(name) &&
-      (name.startsWith('[') ||
-        (name.length <= 253 &&
-          name
-            .split('.')
-            .every(
-              (s) =>
-                /^[a-z0-9-]{1,63}$/.test(s) &&
-                !s.startsWith('-') &&
-                !s.endsWith('-') &&
-                (s.startsWith('xn--') || s.slice(2, 4) !== '--'),
-            )))
+      validFileHost(target.hostname)
     )
   } catch {
     return false

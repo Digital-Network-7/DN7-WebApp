@@ -14,6 +14,7 @@ import {
   status,
   targets,
   validPath,
+  validFileHost,
 } from './wire'
 
 it.each(corpus.cases)('Core V1 $kind $name', ({ kind, role, raw }) => {
@@ -112,4 +113,13 @@ it('rejects a stale, mismatched or conflicting update and accepts authority inte
   }
   expect(next({ ...prev, phase: 'uncertain', cleanup_pending: true }).phase).toBe('uncertain')
   expect(next(report('upload')).phase).toBe('succeeded')
+})
+it('enforces IDNA before trusting any native URL implementation', () => {
+  expect(validFileHost('xn--a.example.invalid')).toBe(false)
+  expect(validFileHost('xn--bcher-kva.example.invalid')).toBe(true)
+  expect(validFileHost('ab--cd.example.invalid')).toBe(false)
+  expect(validFileHost('host.0x7fff')).toBe(false)
+  expect(validFileHost('host.123')).toBe(false)
+  expect(validFileHost('[::ffff:0:1:2]')).toBe(true)
+  expect(validFileHost('[::ffff:c000:201]')).toBe(false)
 })
