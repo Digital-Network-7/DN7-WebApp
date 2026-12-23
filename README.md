@@ -46,8 +46,9 @@ The production bundle in `dist/` expects same-origin `/api/v1/` routes over HTTP
 npm run check
 npm test
 npm run build
-npx playwright install chromium
+npx playwright install chromium firefox
 npm run e2e
+DN7_BROWSER=firefox npm run e2e
 ```
 
 Unit tests exercise the API boundary and input handling. The browser suite uses test-only HTTP fixtures for errors, mobile layouts, and keyboard navigation. For the live suite, build DN7 Server first and leave both local ports free.
@@ -56,7 +57,7 @@ Unit tests exercise the API boundary and input handling. The browser suite uses 
 DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:live
 ```
 
-The live suite starts a disposable local server in a new private directory. It creates test accounts, checks accessibility, edits inventory, races two browser tabs, verifies sign-out, and removes the test database on process exit. Set `DN7_BROWSER=chrome` to use an installed Google Chrome in an isolated browser context. The standard CI job runs the self-contained tests.
+The live suite starts a disposable local server in a new private directory. It creates test accounts, checks accessibility, edits inventory, races two browser tabs, verifies sign-out, and removes the test database on process exit. Set `DN7_BROWSER=chrome` to use an installed Google Chrome in an isolated browser context. The standard CI job runs the self-contained tests in Chromium and Firefox, including verification of the browser's Origin header. Both engines also support `e2e:live`. The SSH checks below use Chromium's temporary certificate pins.
 
 ## Test a real PTY
 
@@ -68,6 +69,17 @@ DN7_OPENSSH_FIXTURE=../DN7-Relay/tools/lab/openssh.py npm run e2e:terminal
 ```
 
 The test runner pins the two disposable public keys in a new browser process. It never changes the system trust store. [The test proxy](tools/terminal-lab.mjs) validates the private API root and forwards only allowed session requests. The lab token remains in Node. To connect manually to a running Relay fixture started with `--web`, provide its private directory as `DN7_WEB_LAB_DIR` to `npm run dev:lab`. Keep that directory outside the WebApp checkout. The production build checks that test credentials and the lab entry point are excluded. Preserve `third-party-notices.md` when serving the bundle.
+
+## Full workspace check
+
+Build the local DN7 Server and the Relay test tools, including the signer. Use an unprivileged account and keep the default loopback ports free. The standard production build runs on a temporary HTTPS origin with its own pinned certificate. A new test account signs in through the normal UI, opens an approved device, sends terminal input, resizes the PTY and changes the device revision. The suite checks that the browser sends no session headers to the Relay, the active connection is revoked, access disappears and sign-out clears the workbench. A second, narrow browser tab cancels a session before delivery of the real grant, then checks that a stale device selection cannot open a deleted host.
+
+```sh
+DN7_LIVE_SERVER=../DN7-Server/target/debug/dn7-server \
+DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug npm run e2e:workspace
+```
+
+Override `DN7_INTEGRATED_FIXTURE` to select a different location for Relay's `tools/lab/integrated.py`. The runner removes private credentials and the test build on exit. The local screenshot in `test-results/workspace.png` can include the operating system username. Keep it private.
 
 ## Related projects
 

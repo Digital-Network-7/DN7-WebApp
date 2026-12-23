@@ -39,7 +39,7 @@ describe('same-origin requests', () => {
       credentials: 'same-origin',
       redirect: 'error',
       cache: 'no-store',
-      referrerPolicy: 'no-referrer',
+      referrerPolicy: 'strict-origin',
       method: 'POST',
     })
     expect(new Headers(options?.headers).has('X-CSRF-Token')).toBe(false)

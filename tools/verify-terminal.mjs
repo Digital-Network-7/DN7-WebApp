@@ -1,59 +1,25 @@
 // Starts an isolated loopback OpenSSH fixture with a restricted command set.
 // Only the two ephemeral leaf public keys are trusted by this browser process.
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import process from 'node:process'
-import { createInterface } from 'node:readline'
-import { chromium, expect } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { startLab } from './terminal-lab.mjs'
+import { withBrowser, withFixture } from './fixture.mjs'
 
 const bin = process.env.DN7_RELAY_BIN_DIR
 if (!bin) throw Error('Set DN7_RELAY_BIN_DIR to built Relay lab binaries')
 const script = process.env.DN7_OPENSSH_FIXTURE ?? join(bin, 'openssh.py')
-const fixture = spawn('python3', [script, '--bin-dir', bin, '--web'], {
-  stdio: ['ignore', 'pipe', 'inherit'],
-})
-const stopped = once(fixture, 'exit')
-let lab, browser
-async function close() {
-  try {
-    await browser?.close()
-  } finally {
-    try {
-      await lab?.close()
-    } finally {
-      if (fixture.exitCode === null) fixture.kill('SIGTERM')
-      await stopped
-    }
-  }
-}
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void close())
-async function directory() {
-  const lines = createInterface({ input: fixture.stdout })
-  try {
-    const [line] = await Promise.race([
-      once(lines, 'line', { signal: AbortSignal.timeout(20_000) }),
-      stopped.then(() => {
-        throw Error('OpenSSH fixture exited before startup')
-      }),
-    ])
-    if (!line.startsWith('DN7_LAB_DIR=')) throw Error('Unexpected lab startup message')
-    return line.slice('DN7_LAB_DIR='.length)
-  } finally {
-    lines.close()
-  }
-}
 
-async function exercise() {
-  lab = await startLab(await directory())
-  browser = await chromium.launch({
-    channel: process.env.DN7_BROWSER === 'chrome' ? 'chrome' : undefined,
-    args: ['--ignore-certificate-errors-spki-list=' + lab.pins.join(',')],
-  })
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1024 } })
-  page.setDefaultTimeout(12_000)
+await withFixture({ script, bin, args: ['--web'], prefix: 'DN7_LAB_DIR=' }, async (directory) => {
+  const lab = await startLab(directory)
+  try {
+    await withBrowser(lab.pins, (page) => exercise(page, lab.origin))
+  } finally {
+    await lab.close()
+  }
+})
+
+async function exercise(page, origin) {
   const errors = []
   let acknowledged = 0
   let resizes = []
@@ -75,7 +41,7 @@ async function exercise() {
         acknowledged = Math.max(acknowledged, Number(wire.payload.consumed_bytes))
     })
   })
-  await page.goto(lab.origin)
+  await page.goto(origin)
   const click = (name) => page.getByRole('button', { name, exact: true }).click()
   const pane = page.locator('.shell-session:visible')
   const rows = pane.locator('.xterm-rows')
@@ -140,9 +106,4 @@ async function exercise() {
   process.stdout.write(
     'Verified 1 MiB output, cumulative ACK, exit 7, revocation and single attach per session\n',
   )
-}
-try {
-  await exercise()
-} finally {
-  await close()
 }

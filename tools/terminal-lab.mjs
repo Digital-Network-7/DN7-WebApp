@@ -1,8 +1,8 @@
 // Local-only WebApp test origin. Trust only the disposable control fixture's
 // Web CA upstream. Keep its bearer token in this process, outside Vite's root.
-import { spawnSync } from 'node:child_process'
-import { X509Certificate, createHash } from 'node:crypto'
-import { readFileSync, mkdtempSync, rmSync, realpathSync, writeFileSync } from 'node:fs'
+import { certPin, credentials } from './localhost.mjs'
+import { X509Certificate } from 'node:crypto'
+import { readFileSync, mkdtempSync, rmSync, realpathSync } from 'node:fs'
 import { request } from 'node:https'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
@@ -17,41 +17,6 @@ const origin = 'https://' + authority
 const v4 = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 const max = 16 * 1024
 
-function certPin(certificate) {
-  const spki = new X509Certificate(certificate).publicKey.export({ type: 'spki', format: 'der' })
-  return createHash('sha256').update(spki).digest('base64')
-}
-function credentials(work) {
-  const key = join(work, 'localhost.key')
-  const cert = join(work, 'localhost.pem')
-  const config = join(work, 'tls.cnf')
-  writeFileSync(
-    config,
-    '[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=web\n[dn]\nCN=localhost\n[web]\nsubjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:false\n',
-  )
-  const generated = spawnSync(
-    'openssl',
-    [
-      'req',
-      '-x509',
-      '-newkey',
-      'rsa:2048',
-      '-sha256',
-      '-days',
-      '1',
-      '-nodes',
-      '-config',
-      config,
-      '-keyout',
-      key,
-      '-out',
-      cert,
-    ],
-    { stdio: 'ignore' },
-  )
-  if (generated.status !== 0) throw Error('Could not create the disposable localhost certificate')
-  return { key: readFileSync(key), cert: readFileSync(cert) }
-}
 function port(address) {
   const parts = /^127\.0\.0\.1:([1-9]\d{0,4})$/.exec(address)
   if (!parts || Number(parts[1]) > 65535) throw Error('Lab services must be on IPv4 loopback')

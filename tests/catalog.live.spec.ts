@@ -16,6 +16,19 @@ test('register, link a device and identity, sign out, sign back in, and remove b
   const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click()
   const fill = (name: string, value: string) => page.getByLabel(name, { exact: true }).fill(value)
   const errors: string[] = []
+  const browserWrites: Promise<boolean>[] = []
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' && request.url().includes('/api/v1/')) {
+      browserWrites.push(
+        request.allHeaders().then((headers) => {
+          const expected = new URL(request.url()).origin
+          return (
+            headers.origin === expected && (!headers.referer || headers.referer === expected + '/')
+          )
+        }),
+      )
+    }
+  })
   page.on('pageerror', (e) => errors.push(e.name))
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '登录 DN7' })).toBeVisible()
@@ -70,4 +83,6 @@ test('register, link a device and identity, sign out, sign back in, and remove b
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(['dn7.language'])
   expect(await page.evaluate(() => Object.keys(sessionStorage))).toEqual([])
   expect(errors).toEqual([])
+  expect(browserWrites.length).toBeGreaterThan(5)
+  expect((await Promise.all(browserWrites)).every(Boolean)).toBe(true)
 })

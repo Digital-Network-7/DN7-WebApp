@@ -5,6 +5,7 @@ export default defineConfig({
   testMatch: '**/*.live.spec.ts',
   testIgnore: [],
   workers: 1,
+  preserveOutput: 'never',
   webServer: [
     {
       command: 'node tests/run-server.mjs',

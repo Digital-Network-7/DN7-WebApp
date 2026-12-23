@@ -30,6 +30,7 @@ describe('terminal grant boundary', () => {
         mode: 'same-origin',
         cache: 'no-store',
         redirect: 'error',
+        referrerPolicy: 'strict-origin',
       })
       const headers = new Headers(opts?.headers)
       expect(headers.get('X-CSRF-Token')).toBe('csrf-test')

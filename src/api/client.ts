@@ -12,6 +12,17 @@ import {
   type Session,
 } from './models'
 
+// In Firefox, no-referrer can turn the Origin header of a same-origin
+// POST into "null". Keep the origin for Server validation while withholding
+// the document URL. Cross-origin fetches and redirects are never permitted.
+export const sameOrigin = Object.freeze({
+  credentials: 'same-origin',
+  mode: 'same-origin',
+  redirect: 'error',
+  cache: 'no-store',
+  referrerPolicy: 'strict-origin',
+} as const satisfies RequestInit)
+
 export class ApiProblem extends Error {
   constructor(
     readonly code: string,
@@ -46,11 +57,7 @@ async function request<T>(
     const response = await fetch('/api/v1/' + path, {
       method: mutation?.method ?? 'GET',
       headers,
-      credentials: 'same-origin',
-      mode: 'same-origin',
-      redirect: 'error',
-      cache: 'no-store',
-      referrerPolicy: 'no-referrer',
+      ...sameOrigin,
       body: mutation?.data === undefined ? undefined : JSON.stringify(mutation.data),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     })

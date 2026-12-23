@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ApiProblem } from '../api/client'
+import { ApiProblem, sameOrigin } from '../api/client'
 import {
   type Create,
   type Issued,
@@ -87,11 +87,7 @@ export class Gateway implements Authority {
         body,
         headers,
         signal,
-        credentials: 'same-origin',
-        mode: 'same-origin',
-        redirect: 'error',
-        referrerPolicy: 'no-referrer',
-        cache: 'no-store',
+        ...sameOrigin,
       })
       if (!response.ok) {
         let code = 'unavailable'

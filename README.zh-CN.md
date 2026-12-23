@@ -46,8 +46,9 @@ npm run dev
 npm run check
 npm test
 npm run build
-npx playwright install chromium
+npx playwright install chromium firefox
 npm run e2e
+DN7_BROWSER=firefox npm run e2e
 ```
 
 单元测试覆盖接口边界和输入校验。浏览器测试使用独立的测试响应来复验错误、窄屏布局与键盘交互。运行真实联调时，先构建 DN7 Server 并保持两个本机端口空闲。
@@ -56,7 +57,7 @@ npm run e2e
 DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:live
 ```
 
-联调套件在新建的私有目录中启动独立服务，创建测试账户，检查无障碍、资产编辑、双标签并发冲突和退出登录，进程结束时清理测试数据库。设置 `DN7_BROWSER=chrome` 可使用本机已安装的 Google Chrome，在独立上下文中运行。标准 CI 执行无需独立 Server 的测试。
+联调套件在新建的私有目录中启动独立服务，创建测试账户，检查无障碍、资产编辑、双标签并发冲突和退出登录，进程结束时清理测试数据库。设置 `DN7_BROWSER=chrome` 可使用本机已安装的 Google Chrome，在独立上下文中运行。标准 CI 分别在 Chromium 与 Firefox 中执行无需独立 Server 的测试，检查浏览器的 Origin 请求头。两款浏览器也支持 `e2e:live`。下文的 SSH 测试使用 Chromium 的临时证书公钥校验机制。
 
 ## 真实终端测试
 
@@ -68,6 +69,17 @@ DN7_OPENSSH_FIXTURE=../DN7-Relay/tools/lab/openssh.py npm run e2e:terminal
 ```
 
 测试程序仅在独立浏览器进程中临时放行两把测试公钥，不修改系统信任库。[联调代理](tools/terminal-lab.mjs)核验独立 API 根证书并只转发指定的会话请求。实验令牌不离开 Node。若手动连接已经用 `--web` 启动的 Relay 测试环境，把其私有目录通过 `DN7_WEB_LAB_DIR` 传给 `npm run dev:lab`。该目录应位于 WebApp 仓库外。生产打包会检查是否混入联调凭据或联调入口。提供构建产物时请保留 `third-party-notices.md`。
+
+## 工作台完整链路测试
+
+构建本机 DN7 Server 与包含签名程序的 Relay 测试工具，使用普通用户运行，并保持默认回环端口空闲。测试会生成一个标准生产构建，使用独立证书在临时 HTTPS 站点启动。一次性测试账户通过正式界面登录、连接已授权设备、操作终端、缩放 PTY，再修改设备资料。测试检查浏览器是否将登录凭据发往 Relay、运行中的会话是否自动撤销、连接入口是否消失，以及退出后工作台是否清空。第二个窄屏标签页在真实授权响应到达前关闭终端，再验证过时的设备选择无法打开已删除的主机。
+
+```sh
+DN7_LIVE_SERVER=../DN7-Server/target/debug/dn7-server \
+DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug npm run e2e:workspace
+```
+
+若 Relay 的 `tools/lab/integrated.py` 位于其他目录，用 `DN7_INTEGRATED_FIXTURE` 指定路径。测试结束后自动清理一次性凭据与临时构建。保存在 `test-results/workspace.png` 的截图可能包含系统用户名，仅供本机验收。
 
 ## 相关项目
 

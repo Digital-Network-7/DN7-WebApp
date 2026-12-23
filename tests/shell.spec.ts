@@ -47,6 +47,23 @@ test('no login is submitted with an invalid password byte count', async ({ page 
   await expect(page.getByRole('alert')).toContainText('128')
   expect(writes).toBe(0)
 })
+test('sign-in sends the exact browser Origin without a path or query', async ({ page }) => {
+  await page.route('**/api/v1/auth/me', (route) =>
+    route.fulfill({ status: 401, json: { error: { code: 'unauthorized' } } }),
+  )
+  await page.route('**/api/v1/auth/login', (route) =>
+    route.fulfill({ status: 401, json: { error: { code: 'invalid_credentials' } } }),
+  )
+  await page.goto('/?private-view=example')
+  await page.getByLabel('邮箱').fill('user@example.invalid')
+  await page.getByLabel('密码', { exact: true }).fill('test-only-value')
+  const sent = page.waitForRequest('**/api/v1/auth/login')
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  const headers = await (await sent).allHeaders()
+  const origin = new URL(page.url()).origin
+  expect(headers.origin).toBe(origin)
+  expect([undefined, origin + '/']).toContain(headers.referer)
+})
 test('handles an offline server without presenting a simulated account', async ({ page }) => {
   await page.route('**/api/v1/auth/me', (route) => route.abort())
   await page.goto('/')

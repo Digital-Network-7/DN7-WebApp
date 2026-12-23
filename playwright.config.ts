@@ -5,6 +5,7 @@ export default defineConfig({
   testIgnore: '**/*.live.spec.ts',
   use: {
     baseURL: 'http://localhost:5173',
+    browserName: process.env.DN7_BROWSER === 'firefox' ? 'firefox' : 'chromium',
     channel: process.env.DN7_BROWSER === 'chrome' ? 'chrome' : undefined,
     trace: 'off',
     screenshot: 'off',
