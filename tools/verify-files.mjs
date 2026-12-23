@@ -180,11 +180,15 @@ async function desktop(page, terminal) {
     if (name === 'unicode') await expect(terminal.locator('.xterm-rows')).toContainText('第七网络')
   }
   await expect(terminal.locator('.xterm-rows')).toContainText(/stty size\d+ \d+dn7\$/)
-  await page.screenshot({
-    path: 'test-results/files-desktop-' + browser + '.png',
-    mask: [page.locator('.session-state > code:first-of-type'), page.locator('.status-bar .email')],
-    maskColor: '#1e2531',
-  })
+  if (!process.env.CI)
+    await page.screenshot({
+      path: 'test-results/files-desktop-' + browser + '.png',
+      mask: [
+        page.locator('.session-state > code:first-of-type'),
+        page.locator('.status-bar .email'),
+      ],
+      maskColor: '#1e2531',
+    })
 }
 
 async function exercise(page, account) {
@@ -205,8 +209,10 @@ async function exercise(page, account) {
   await expect(button(page, '下载 welcome.txt')).toBeVisible()
   await click(page, /^Notes/)
   await expect(button(page, '下载 欢迎.txt')).toBeVisible()
-  mkdirSync('test-results', { recursive: true })
-  await page.locator('.file-panel').screenshot({ path: 'test-results/files-' + browser + '.png' })
+  if (!process.env.CI) {
+    mkdirSync('test-results', { recursive: true })
+    await page.locator('.file-panel').screenshot({ path: 'test-results/files-' + browser + '.png' })
+  }
   await deliver(page, '欢迎.txt', Buffer.from('第七网络\n'))
   await click(page, '上级目录')
   await deliver(page, 'welcome.txt', Buffer.from('DN7\n'))
@@ -227,9 +233,10 @@ async function exercise(page, account) {
   await expect(button(page, '下载 块.bin')).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('dialog', { name: '文件与传输' })).toBeVisible()
-  await page
-    .locator('.file-panel')
-    .screenshot({ path: 'test-results/files-mobile-' + browser + '.png' })
+  if (!process.env.CI)
+    await page
+      .locator('.file-panel')
+      .screenshot({ path: 'test-results/files-mobile-' + browser + '.png' })
   await page.keyboard.press('Escape')
   await verify()
   await click(page, /^账户 /)

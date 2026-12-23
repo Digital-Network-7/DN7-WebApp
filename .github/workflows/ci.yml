@@ -28,3 +28,28 @@ jobs:
       - run: DN7_BROWSER=firefox npm run e2e
       - run: npm run e2e:files
       - run: DN7_BROWSER=firefox npm run e2e:files
+
+  integration:
+    name: OpenSSH terminal and SFTP in isolated browsers
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Prepare browser engines and temporary-profile tools
+        run: |
+          npx playwright install --with-deps chromium firefox
+          sudo apt-get install -y --no-install-recommends libnss3-tools
+          test -x /usr/sbin/sshd
+          test -x /usr/lib/openssh/sftp-server
+          command -v certutil
+      - name: Build pinned Server and Relay with their locked Core revisions
+        run: sh scripts/ci-stack.sh
+      - name: Exercise login, SSH, SFTP, cancellation and revocation
+        run: sh scripts/ci-browser.sh

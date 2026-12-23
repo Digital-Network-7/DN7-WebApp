@@ -146,8 +146,10 @@ async function exercise(page, account) {
     }
   })
   expect(colors.viewport).toBe(colors.surface)
-  mkdirSync('test-results', { recursive: true })
-  await page.screenshot({ path: 'test-results/workspace.png' })
+  if (!process.env.CI) {
+    mkdirSync('test-results', { recursive: true })
+    await page.screenshot({ path: 'test-results/workspace.png' })
+  }
   process.stdout.write('Verified live UTF-8, interrupt and terminal size after window resize\n')
 
   await page.getByRole('button', { name: /^查看所选条目 / }).click()

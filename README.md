@@ -119,6 +119,10 @@ Chromium pins the temporary public keys in the test process. Firefox uses Mozill
 
 The [live suite](tools/verify-files.mjs) opens SSH and SFTP together, verifies UTF-8 names, compares uploaded and downloaded bytes, checks empty files and rejects a stale tab's attempt to overwrite a file. It pauses a PUT before redemption to verify cancellation and checks that SSH tab closure preserves file access. Headless runs exercise the browser download manager with the desktop picker disabled. The separate browser suite uses the origin-private file system to verify streaming writes and discard interrupted downloads. Local screenshots under `test-results/files-*.png` mask the test login and host account.
 
+### Continuous integration
+
+A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) run the workspace and file suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.
+
 ## Test Agent replacement and revocation
 
 Follow the [Agent build instructions](https://github.com/Digital-Network-7/DN7-Agent/tree/main/tools/local) for `dn7-agent-local` and the `provision` example. Use a Unix host, Python 3.9 or newer, a Server build with `--agent-dir`, and free loopback ports 5173, 18444, and 18700. Run the following after building the WebApp.
