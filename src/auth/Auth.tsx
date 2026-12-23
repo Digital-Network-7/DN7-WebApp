@@ -1,0 +1,177 @@
+import { useState, type FormEvent } from 'react'
+import { ArrowRight, Eye, EyeOff, ScanFace, Server, SquareTerminal } from 'lucide-react'
+import type { Session } from '../api/models'
+import { authenticate } from '../api/client'
+import { describe } from '../api/problems'
+import { Logo, Problem, Busy } from '../ui/common'
+import { LanguageButton, useLocale } from '../ui/locale'
+
+function BrandArt() {
+  return (
+    <div className="brand-art" aria-hidden="true">
+      <div className="orbital">
+        <div className="ring" />
+        <div className="ring" />
+        <div className="ring" />
+        <div className="ring" />
+        <svg className="paths" viewBox="0 0 480 480" fill="none">
+          <path d="M92 280h55a12 12 0 0 0 12-12v-16a12 12 0 0 1 12-12h69M240 240h64a12 12 0 0 0 12-12v-57a12 12 0 0 1 12-12h50M240 240v94a12 12 0 0 0 12 12h53" />
+        </svg>
+        <span className="orb mark-orb">
+          <Logo size={88} />
+        </span>
+        <span className="orb terminal-orb">
+          <SquareTerminal />
+        </span>
+        <span className="orb host-orb">
+          <Server />
+        </span>
+        <span className="orb user-orb">
+          <ScanFace />
+        </span>
+      </div>
+    </div>
+  )
+}
+
+export function Auth({
+  onSession,
+  expired,
+}: {
+  onSession: (session: Session) => void
+  expired: boolean
+}) {
+  const { t } = useLocale()
+  const [register, setRegister] = useState(false)
+  const [visible, setVisible] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [invalidSize, setInvalidSize] = useState(false)
+  const [showExpiry, setShowExpiry] = useState(expired)
+  const action = register ? t('创建账户', 'Create account') : t('登录', 'Sign in')
+  function reset() {
+    setRegister(!register)
+    setShowExpiry(false)
+    setVisible(false)
+    setInvalidSize(false)
+    setError(null)
+  }
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy) return
+    const form = new FormData(e.currentTarget)
+    const email = String(form.get('email')).trim()
+    const password = String(form.get('password'))
+    const size = new TextEncoder().encode(password).length
+    setInvalidSize(size < 12 || size > 128)
+    setError(null)
+    setShowExpiry(false)
+    if (size < 12 || size > 128) return
+    setBusy(true)
+    try {
+      onSession(await authenticate(register ? 'register' : 'login', email, password))
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="auth-page">
+      <header className="auth-top">
+        <div className="wordmark">
+          <Logo />
+          DN7
+        </div>
+        <LanguageButton />
+      </header>
+      <div className="auth-layout">
+        <BrandArt />
+        <section className="auth-form" aria-labelledby="auth-title">
+          <div className="overline">
+            DN7 <span>/</span> WEB APP
+          </div>
+          <h1 id="auth-title">
+            {register
+              ? t('创建 DN7 账户', 'Create a DN7 account')
+              : t('登录 DN7', 'Sign in to DN7')}
+          </h1>
+          <form method="post" onSubmit={submit}>
+            {showExpiry && (
+              <Problem>
+                {t('登录状态已变更，请重新登录。', 'Your session changed. Sign in again.')}
+              </Problem>
+            )}
+            <label>
+              {t('邮箱', 'Email')}
+              <input
+                type="email"
+                name="email"
+                placeholder="name@example.com"
+                required
+                maxLength={254}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                disabled={busy}
+              />
+            </label>
+            <label htmlFor="password">{t('密码', 'Password')}</label>
+            <div className="password">
+              <input
+                key={String(register)}
+                id="password"
+                type={visible ? 'text' : 'password'}
+                name="password"
+                autoComplete={register ? 'new-password' : 'current-password'}
+                aria-describedby={register || invalidSize ? 'password-help' : undefined}
+                aria-invalid={invalidSize}
+                required
+                disabled={busy}
+              />
+              <button
+                type="button"
+                className="icon"
+                aria-label={
+                  visible ? t('隐藏密码', 'Hide password') : t('显示密码', 'Show password')
+                }
+                onClick={() => setVisible(!visible)}
+              >
+                {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+            {(register || invalidSize) && (
+              <p
+                className={'hint' + (invalidSize ? ' invalid' : '')}
+                role={invalidSize ? 'alert' : undefined}
+                id="password-help"
+              >
+                {t(
+                  '使用 12 至 128 字节的密码，中文字符通常占 3 字节。',
+                  'Use 12–128 UTF-8 bytes. Each ASCII character is one byte.',
+                )}
+              </p>
+            )}
+            {Boolean(error) && <Problem>{describe(error, t)}</Problem>}
+            <button className="primary auth-submit" disabled={busy}>
+              {action}
+              {busy ? <Busy /> : <ArrowRight size={17} />}
+            </button>
+          </form>
+          <div className="auth-switch">
+            {register ? t('已有账户？', 'Have an account?') : t('还没有账户？', 'New to DN7?')}
+            <button type="button" className="link" disabled={busy} onClick={reset}>
+              {register ? t('直接登录', 'Sign in') : t('创建账户', 'Create account')}
+            </button>
+          </div>
+        </section>
+      </div>
+      <footer>
+        <span>Digital Network Seven</span>
+        <span>第七网络</span>
+      </footer>
+    </main>
+  )
+}

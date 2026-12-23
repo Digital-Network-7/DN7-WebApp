@@ -1,0 +1,157 @@
+import { z } from 'zod'
+import {
+  deviceSchema,
+  identitySchema,
+  pageSchema,
+  sessionSchema,
+  type Catalog,
+  type Device,
+  type Identity,
+  type NewDevice,
+  type NewIdentity,
+  type Session,
+} from './models'
+
+export class ApiProblem extends Error {
+  constructor(
+    readonly code: string,
+    readonly status = 0,
+  ) {
+    super('DN7 request failed')
+  }
+  get isExpired() {
+    return this.status === 401 || this.code === 'csrf_invalid'
+  }
+}
+type Mutation = {
+  method: 'POST' | 'PUT' | 'DELETE'
+  data?: unknown
+  csrf?: string
+  version?: number
+}
+const problemSchema = z.object({ error: z.object({ code: z.string() }) })
+
+async function request<T>(
+  path: string,
+  result: z.ZodType<T>,
+  mutation?: Mutation,
+  signal?: AbortSignal,
+): Promise<T> {
+  const headers = new Headers({ Accept: 'application/json' })
+  if (mutation?.csrf) headers.set('X-CSRF-Token', mutation.csrf)
+  if (mutation?.data !== undefined) headers.set('Content-Type', 'application/json')
+  if (mutation?.version !== undefined) headers.set('If-Match', '"' + mutation.version + '"')
+  const timeout = AbortSignal.timeout(15_000)
+  try {
+    const response = await fetch('/api/v1/' + path, {
+      method: mutation?.method ?? 'GET',
+      headers,
+      credentials: 'same-origin',
+      mode: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      body: mutation?.data === undefined ? undefined : JSON.stringify(mutation.data),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    })
+    const json =
+      response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() ===
+      'application/json'
+    if (!response.ok) {
+      const problem = json ? problemSchema.safeParse(await response.json().catch(() => null)) : null
+      throw new ApiProblem(
+        problem?.success ? problem.data.error.code : 'unavailable',
+        response.status,
+      )
+    }
+    if (response.status !== 204 && !json) throw new ApiProblem('invalid_response')
+    const parsed = result.safeParse(
+      response.status === 204 ? undefined : await response.json().catch(() => null),
+    )
+    if (!parsed.success) throw new ApiProblem('invalid_response')
+    return parsed.data
+  } catch (e) {
+    if (e instanceof ApiProblem) throw e
+    throw new ApiProblem(timeout.aborted ? 'timeout' : 'network')
+  }
+}
+
+async function list<T extends { id: string }>(
+  path: 'devices' | 'identities',
+  schema: z.ZodType<T>,
+  signal?: AbortSignal,
+) {
+  const all = new Map<string, T>()
+  const result = pageSchema(schema)
+  let after: string | null = null
+  do {
+    const url: string = after ? path + '?after=' + encodeURIComponent(after) : path
+    const page: { items: T[]; next_cursor: string | null } = await request(
+      url,
+      result,
+      undefined,
+      signal,
+    )
+    for (const item of page.items) {
+      if (all.has(item.id)) throw new ApiProblem('invalid_response')
+      all.set(item.id, item)
+    }
+    const cursor = page.next_cursor
+    if (
+      cursor &&
+      (cursor === after || cursor !== page.items.at(-1)?.id || (after && cursor < after))
+    ) {
+      throw new ApiProblem('invalid_response')
+    }
+    after = cursor
+  } while (after)
+  return Array.from(all.values())
+}
+
+export const me = (signal?: AbortSignal) => request('auth/me', sessionSchema, undefined, signal)
+
+export const authenticate = (action: 'login' | 'register', email: string, password: string) =>
+  request('auth/' + action, sessionSchema, { method: 'POST', data: { email, password } })
+
+export const logout = (session: Session) =>
+  request('auth/logout', z.undefined(), { method: 'POST', csrf: session.csrf_token })
+
+export async function catalog(session: Session, signal?: AbortSignal): Promise<Catalog> {
+  const [devices, identities] = await Promise.all([
+    list('devices', deviceSchema, signal),
+    list('identities', identitySchema, signal),
+  ])
+  // Discard the snapshot if another tab changed the account while we paginated.
+  const verified = await me(signal)
+  if (verified.user.id !== session.user.id || verified.csrf_token !== session.csrf_token) {
+    throw new ApiProblem('session_changed', 401)
+  }
+  return { devices, identities }
+}
+
+function resource<T extends { id: string; version: number }, Input>(
+  path: string,
+  schema: z.ZodType<T>,
+) {
+  return {
+    async save(session: Session, data: Input, existing?: T) {
+      const response = await request(existing ? path + '/' + existing.id : path, schema, {
+        method: existing ? 'PUT' : 'POST',
+        data,
+        csrf: session.csrf_token,
+        version: existing?.version,
+      })
+      if (existing && (existing.id !== response.id || response.version <= existing.version))
+        throw new ApiProblem('invalid_response')
+      return response
+    },
+    remove: (session: Session, existing: T) =>
+      request(path + '/' + existing.id, z.undefined(), {
+        method: 'DELETE',
+        csrf: session.csrf_token,
+        version: existing.version,
+      }),
+  }
+}
+export const devices = resource<Device, NewDevice>('devices', deviceSchema)
+export const identities = resource<Identity, NewIdentity>('identities', identitySchema)

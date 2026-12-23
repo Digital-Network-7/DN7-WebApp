@@ -10,3 +10,14 @@ Thumbs.db
 .env.*
 !.env.example
 !.env.*.example
+
+# Dependencies, builds and local QA
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.local
+*.pem
+*.key

@@ -1,0 +1,108 @@
+import { test, expect, type Page } from '@playwright/test'
+const session = {
+  user: {
+    id: '11111111-1111-4111-8111-111111111111',
+    email: 'alice@example.invalid',
+    plan: 'free',
+  },
+  csrf_token: 'test-token',
+}
+const host = {
+  id: '44444444-4444-4444-8444-444444444444',
+  version: 1,
+  name: 'build-node',
+  host: '2001:db8::8',
+  port: 22,
+  tags: ['Linux', 'nightly'],
+  group: 'Platform',
+  identity_id: null,
+}
+async function mockCatalog(page: Page) {
+  await page.route('**/api/v1/auth/me', (route) => route.fulfill({ json: session }))
+  await page.route('**/api/v1/devices', (route) =>
+    route.fulfill({ json: { items: [host], next_cursor: null } }),
+  )
+  await page.route('**/api/v1/identities', (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  )
+}
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+}
+test('no login is submitted with an invalid password byte count', async ({ page }) => {
+  await page.route('**/api/v1/auth/me', (route) =>
+    route.fulfill({ status: 401, json: { error: { code: 'unauthorized' } } }),
+  )
+  let writes = 0
+  await page.route('**/api/v1/auth/login', (route) => {
+    writes++
+    return route.abort()
+  })
+  await page.goto('/')
+  await page.getByLabel('邮箱').fill('user@example.invalid')
+  await page.getByLabel('密码', { exact: true }).fill('汉'.repeat(43))
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('128')
+  expect(writes).toBe(0)
+})
+test('handles an offline server without presenting a simulated account', async ({ page }) => {
+  await page.route('**/api/v1/auth/me', (route) => route.abort())
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('连接中断')
+  await expect(page.getByLabel('工作台')).not.toBeVisible()
+  await mockCatalog(page)
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(page.getByRole('heading', { name: 'build-node' })).toBeVisible()
+})
+test('keyboard search, collapse, escape and language switching', async ({ page }) => {
+  await mockCatalog(page)
+  await page.goto('/')
+  const heading = page.getByRole('heading', { name: 'build-node' })
+  await expect(heading).toBeVisible()
+  await page.getByRole('button', { name: '隐藏列表' }).click()
+  await page.keyboard.press('Control+k')
+  const search = page.getByLabel('搜索设备或地址')
+  await expect(search).toBeFocused()
+  await search.fill('not-found')
+  await expect(page.getByText('没有匹配项')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Platform' }).click()
+  await expect(page.getByRole('button', { name: /build-node/ })).toBeHidden()
+  await page.getByRole('button', { name: 'English' }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).not.toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeFocused()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+})
+test('mobile device list, details and edit dialog fit a narrow viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 720 })
+  await mockCatalog(page)
+  await page.goto('/')
+  await expect(page.getByText('[2001:db8::8]:22')).toBeVisible()
+  await fits(page)
+  await page.getByRole('button', { name: '显示列表' }).click()
+  await page.getByRole('button', { name: /build-node/ }).click()
+  await page.getByRole('button', { name: '编辑' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await fits(page)
+})
+test('failed writes never clear a draft or display arbitrary server text', async ({ page }) => {
+  await mockCatalog(page)
+  await page.route('**/api/v1/devices/*', (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: 'unavailable', message: 'private info' } },
+    }),
+  )
+  await page.goto('/')
+  await page.getByRole('button', { name: '编辑' }).click()
+  await page.getByLabel('设备名称').fill('Keep my draft')
+  await page.getByRole('button', { name: '保存' }).click()
+  await expect(page.getByRole('alert')).not.toContainText('private info')
+  await expect(page.getByLabel('设备名称')).toHaveValue('Keep my draft')
+})

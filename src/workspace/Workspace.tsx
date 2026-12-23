@@ -1,0 +1,372 @@
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import {
+  ChevronDown,
+  ChevronRight,
+  FolderOpen,
+  KeyRound,
+  PanelLeft,
+  PanelLeftClose,
+  Plus,
+  RefreshCw,
+  Search,
+  Server,
+  ShieldCheck,
+  X,
+} from 'lucide-react'
+import type { Catalog, Session } from '../api/models'
+import { describe } from '../api/problems'
+import { IconButton, Logo, Problem, Busy } from '../ui/common'
+import { useLocale, LanguageButton } from '../ui/locale'
+import { Details } from './Details'
+import { Editor } from './Editors'
+import { useCatalog } from './useCatalog'
+import {
+  groupDevices,
+  kindLabel,
+  matchesQuery,
+  type Category,
+  type Selection,
+  type DialogState,
+} from './util'
+
+interface Props {
+  session: Session
+  signOut: (expired: boolean) => void
+}
+const empty: Catalog = { devices: [], identities: [] }
+
+function Browser({
+  category,
+  records,
+  active,
+  create,
+  select,
+  search,
+  close,
+  disabled,
+}: {
+  category: Category
+  records: Catalog
+  active: string | undefined
+  create: () => void
+  select: (target: Selection) => void
+  search: RefObject<HTMLInputElement | null>
+  close: () => void
+  disabled: boolean
+}) {
+  const { t } = useLocale()
+  const [query, setQuery] = useState('')
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const isDevice = category === 'devices'
+  const title = isDevice ? t('设备', 'Devices') : t('身份', 'Identities')
+  const add = isDevice ? t('添加设备', 'Add device') : t('新建身份', 'New identity')
+  const text = isDevice
+    ? t('搜索设备或地址', 'Search devices or hosts')
+    : t('搜索身份或用户名', 'Search identities')
+  function toggle(group: string) {
+    const next = new Set(collapsed)
+    if (next.has(group)) next.delete(group)
+    else next.add(group)
+    setCollapsed(next)
+  }
+  const groups = groupDevices(
+    records.devices.filter((d) => matchesQuery([d.name, d.host, d.group, ...d.tags], query)),
+  )
+  const visible = records.identities.filter((i) => matchesQuery([i.name, i.username], query))
+  const count = records[category].length
+  return (
+    <aside className="browser" aria-label={title}>
+      <header>
+        <h2>{title}</h2>
+        <span className="count">{count}</span>
+        <span className="space" />
+        <IconButton label={add} className="add" disabled={disabled} action={create}>
+          <Plus size={20} />
+        </IconButton>
+        <IconButton label={t('关闭列表', 'Close list')} className="mobile-only" action={close}>
+          <X size={18} />
+        </IconButton>
+      </header>
+      <div className="search">
+        <Search size={16} />
+        <input
+          ref={search}
+          aria-label={text}
+          type="search"
+          placeholder={text}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && query) {
+              e.preventDefault()
+              setQuery('')
+            }
+          }}
+        />
+        {!query && <kbd>⌘ K</kbd>}
+      </div>
+      <div className="browser-list">
+        {!disabled && !count && (
+          <p className="list-message">
+            {isDevice ? t('暂无设备', 'No devices yet') : t('暂无身份', 'No identities yet')}
+          </p>
+        )}
+        {count > 0 && !(isDevice ? groups : visible).length && (
+          <div className="list-message">
+            {t('没有匹配项', 'No matches')}
+            <button className="link" onClick={() => setQuery('')}>
+              {t('清除搜索', 'Clear search')}
+            </button>
+          </div>
+        )}
+        {isDevice
+          ? groups.map(([group, items]) => {
+              const open = !!query || !collapsed.has(group)
+              return (
+                <div key={group} className="device-group">
+                  <button
+                    className="branch"
+                    disabled={!!query}
+                    aria-expanded={open}
+                    onClick={() => toggle(group)}
+                  >
+                    {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    <FolderOpen size={16} />
+                    <span className="node-label">{group || t('未分组', 'Ungrouped')}</span>
+                    <small>{items.length}</small>
+                  </button>
+                  {open &&
+                    items.map((item) => (
+                      <button
+                        className="node"
+                        key={item.id}
+                        aria-current={item.id === active ? 'true' : undefined}
+                        onClick={() => select({ kind: 'devices', item })}
+                      >
+                        <Server size={16} />
+                        <span className="node-label" title={item.name}>
+                          {item.name}
+                        </span>
+                        <small>SSH</small>
+                      </button>
+                    ))}
+                </div>
+              )
+            })
+          : visible.map((item) => (
+              <button
+                key={item.id}
+                className="node identity-row"
+                aria-current={item.id === active ? 'true' : undefined}
+                onClick={() => select({ kind: 'identities', item })}
+              >
+                <KeyRound size={16} />
+                <span className="node-label" title={item.name}>
+                  {item.name}
+                </span>
+                <small>{kindLabel(item.kind, t)}</small>
+              </button>
+            ))}
+      </div>
+    </aside>
+  )
+}
+
+function Empty({ category, create }: { category: Category; create: () => void }) {
+  const { t } = useLocale()
+  const devices = category === 'devices'
+  return (
+    <div className="empty">
+      <div className="empty-icon">{devices ? <Server size={29} /> : <KeyRound size={29} />}</div>
+      <h1>
+        {devices
+          ? t('添加第一台设备', 'Add your first device')
+          : t('创建第一个 SSH 身份', 'Create your first SSH identity')}
+      </h1>
+      <p>
+        {devices
+          ? t(
+              '保存主机地址，使用分组和标签整理设备。',
+              'Save hosts and organize them with groups and tags.',
+            )
+          : t(
+              '为设备复用用户名和认证方式。',
+              'Reuse a username and authentication method across devices.',
+            )}
+      </p>
+      <button className="primary" onClick={create}>
+        <Plus size={17} />
+        {devices ? t('添加设备', 'Add device') : t('新建身份', 'New identity')}
+      </button>
+    </div>
+  )
+}
+
+export function Workspace({ session, signOut }: Props) {
+  const { t } = useLocale()
+  const { snapshot, refreshing, error, refresh, commit } = useCatalog(session, signOut)
+  const records = snapshot ?? empty
+  const [category, setCategory] = useState<Category>('devices')
+  const [selected, setSelected] = useState<Partial<Record<Category, string>>>({})
+  const [dialog, setDialog] = useState<DialogState | null>(null)
+  const [sidebar, setSidebar] = useState(() => !window.matchMedia('(max-width: 740px)').matches)
+  const search = useRef<HTMLInputElement>(null)
+  const isDevice = category === 'devices'
+  const d = records.devices.find((d) => d.id === selected.devices) ?? records.devices[0]
+  const i = records.identities.find((i) => i.id === selected.identities) ?? records.identities[0]
+  const target: Selection | null = isDevice
+    ? d
+      ? { kind: 'devices', item: d }
+      : null
+    : i
+      ? { kind: 'identities', item: i }
+      : null
+  const modalOpen = dialog !== null
+
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (modalOpen) return
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSidebar(true)
+        requestAnimationFrame(() => search.current?.focus())
+      } else if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        window.matchMedia('(max-width: 740px)').matches
+      ) {
+        setSidebar(false)
+      }
+    }
+    function adapt(event: MediaQueryListEvent) {
+      setSidebar(!event.matches)
+    }
+    const viewport = window.matchMedia('(max-width: 740px)')
+    window.addEventListener('keydown', shortcut)
+    viewport.addEventListener('change', adapt)
+    return () => {
+      window.removeEventListener('keydown', shortcut)
+      viewport.removeEventListener('change', adapt)
+    }
+  }, [modalOpen])
+
+  function navigate(record: Selection) {
+    setCategory(record.kind)
+    setSelected((previous) => ({ ...previous, [record.kind]: record.item.id }))
+    if (window.matchMedia('(max-width: 740px)').matches) setSidebar(false)
+  }
+  function saved(record: Selection, removed: boolean) {
+    commit(record, removed)
+    if (!removed) navigate(record)
+    setDialog(null)
+  }
+  function changeView(view: Category) {
+    setCategory(view)
+    setSidebar(true)
+  }
+  function create() {
+    setDialog(isDevice ? { action: 'save-device' } : { action: 'save-identity' })
+  }
+  return (
+    <div className={'workspace ' + (sidebar ? 'expanded' : 'compact')}>
+      <nav className="rail" aria-label={t('工作台', 'Workspace')}>
+        <Logo />
+        <IconButton
+          label={t('设备', 'Devices')}
+          current={isDevice}
+          action={() => changeView('devices')}
+        >
+          <Server size={20} />
+        </IconButton>
+        <IconButton
+          label={t('身份', 'Identities')}
+          current={!isDevice}
+          action={() => changeView('identities')}
+        >
+          <KeyRound size={20} />
+        </IconButton>
+        <span className="space" />
+        <LanguageButton compact />
+        <IconButton
+          label={t('账户 ', 'Account ') + session.user.email.slice(0, 2).toUpperCase()}
+          className="avatar"
+          action={() => setDialog({ action: 'account' })}
+        >
+          {session.user.email.slice(0, 2).toUpperCase()}
+        </IconButton>
+      </nav>
+      {sidebar && (
+        <Browser
+          key={category}
+          category={category}
+          records={records}
+          active={target?.item.id}
+          search={search}
+          select={navigate}
+          create={create}
+          close={() => setSidebar(false)}
+          disabled={!snapshot}
+        />
+      )}
+      <main className="stage">
+        <header className="toolbar">
+          <IconButton
+            label={sidebar ? t('隐藏列表', 'Hide list') : t('显示列表', 'Show list')}
+            action={() => setSidebar(!sidebar)}
+          >
+            {sidebar ? <PanelLeftClose size={18} /> : <PanelLeft size={18} />}
+          </IconButton>
+          <div className="active-tab">
+            {isDevice ? <Server size={16} /> : <KeyRound size={16} />}
+            <span>
+              {target?.item.name ?? (isDevice ? t('设备', 'Devices') : t('身份', 'Identities'))}
+            </span>
+          </div>
+          <span className="space" />
+          <IconButton label={t('刷新列表', 'Refresh list')} disabled={refreshing} action={refresh}>
+            {refreshing ? <Busy /> : <RefreshCw size={17} />}
+          </IconButton>
+        </header>
+        {Boolean(error) && <Problem>{describe(error, t)}</Problem>}
+        {target ? (
+          <Details target={target} catalog={records} show={setDialog} navigate={navigate} />
+        ) : snapshot ? (
+          <Empty category={category} create={create} />
+        ) : refreshing ? (
+          <div role="status" className="loading">
+            <Busy />
+            {t('正在加载', 'Loading')}
+          </div>
+        ) : (
+          <div className="empty">
+            <button className="secondary" onClick={refresh}>
+              {t('重试', 'Retry')}
+            </button>
+          </div>
+        )}
+        <footer className="status-bar">
+          <ShieldCheck size={15} />
+          <span>{t('已登录', 'Signed in')}</span>
+          <span className="divider" />
+          <span className="email">{session.user.email}</span>
+          <span className="space" />
+          <span className="badge">{session.user.plan.toUpperCase()}</span>
+        </footer>
+      </main>
+      {dialog && (
+        <Editor
+          state={dialog}
+          session={session}
+          catalog={records}
+          dismiss={() => setDialog(null)}
+          saved={saved}
+          signOut={signOut}
+          reload={() => {
+            setDialog(null)
+            void refresh()
+          }}
+        />
+      )}
+    </div>
+  )
+}
