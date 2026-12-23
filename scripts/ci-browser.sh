@@ -10,6 +10,10 @@ run_suite() {
         exit 1
     fi
 }
+run_suite e2e:live chromium
+run_suite e2e:live firefox
 run_suite e2e:workspace chromium
+run_suite e2e:snippets chromium
+run_suite e2e:snippets firefox
 run_suite e2e:files-live chromium
 run_suite e2e:files-live firefox

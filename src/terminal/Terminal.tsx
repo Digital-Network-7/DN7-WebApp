@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { LockKeyhole, Unplug } from 'lucide-react'
+import { LockKeyhole, Unplug, SquareCode } from 'lucide-react'
 import { Terminal as Xterm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { useLocale } from '../ui/locale'
-import { Busy, Problem } from '../ui/common'
+import { validText, type Destination } from '../snippets/model'
+import { Busy, Problem, IconButton } from '../ui/common'
 import { Stream, type Phase } from './stream'
 import { issueText, phaseText } from './messages'
 import type { Actions, ExtraControls, Tab } from './Tabs'
@@ -15,13 +16,16 @@ interface Props {
   active: boolean
   initial?: Dimensions
   extra?: ExtraControls
+  openLibrary?: (target: Destination) => void
 }
 interface Runtime extends Actions {
+  signal: AbortSignal
+  paste: (text: string) => boolean
   close: () => void
   focus: () => void
 }
 const encoder = new TextEncoder()
-export default function Terminal({ tab, active, initial, extra }: Props) {
+export default function Terminal({ tab, active, initial, extra, openLibrary }: Props) {
   const { t } = useLocale()
   const container = useRef<HTMLDivElement>(null)
   const runtime = useRef<Runtime | null>(null)
@@ -70,6 +74,7 @@ export default function Terminal({ tab, active, initial, extra }: Props) {
     measure()
     const terminal = { cols: term.cols, rows: term.rows }
     setSize(terminal)
+    const lifetime = new AbortController()
     const stream = new Stream({
       authority: tab.authority,
       permits: tab.permits,
@@ -82,6 +87,8 @@ export default function Terminal({ tab, active, initial, extra }: Props) {
       },
       notify(next) {
         if (stopped) return
+        if (next.kind === 'closing' || next.kind === 'closed' || next.kind === 'failed')
+          lifetime.abort()
         term.options.disableStdin = next.kind !== 'active'
         if (next.kind === 'active' && !next.warning && el.clientWidth) term.focus()
         setPhase(next)
@@ -100,6 +107,17 @@ export default function Terminal({ tab, active, initial, extra }: Props) {
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     runtime.current = {
+      signal: lifetime.signal,
+      // Send exactly the reviewed UTF-8 bytes. Never append Return, escape
+      // sequences or xterm bracketed-paste control bytes.
+      paste: (text) =>
+        !stopped &&
+        !document.hidden &&
+        el.isConnected &&
+        !el.closest('[hidden]') &&
+        el.getClientRects().length > 0 &&
+        validText(text) &&
+        stream.input(encoder.encode(text)),
       focus: () => {
         measure()
         term.focus()
@@ -117,6 +135,7 @@ export default function Terminal({ tab, active, initial, extra }: Props) {
       if (!stopped) void stream.start()
     })
     function leave() {
+      lifetime.abort()
       stream.dispose()
     }
     window.addEventListener('pagehide', leave)
@@ -125,6 +144,7 @@ export default function Terminal({ tab, active, initial, extra }: Props) {
       window.removeEventListener('pagehide', leave)
       runtime.current = null
       observer.disconnect()
+      lifetime.abort()
       stream.dispose()
       term.dispose()
     }
@@ -133,6 +153,31 @@ export default function Terminal({ tab, active, initial, extra }: Props) {
   useEffect(() => {
     if (active) runtime.current?.focus()
   }, [active])
+  function chooseSnippet() {
+    const target = runtime.current
+    if (!target || !active || phase.kind !== 'active' || !openLibrary) return
+    openLibrary({
+      title: tab.title,
+      subtitle: tab.subtitle,
+      tab: tab.id,
+      signal: target.signal,
+      paste: (text) => {
+        if (runtime.current !== target || !target.paste(text)) return false
+        // The dialog restores focus to its opener on unmount. Move focus
+        // back to the same PTY afterwards, without sending another byte.
+        requestAnimationFrame(() => {
+          if (
+            runtime.current === target &&
+            !document.hidden &&
+            container.current?.clientWidth &&
+            !document.querySelector('dialog[open]')
+          )
+            target.focus()
+        })
+        return true
+      },
+    })
+  }
   const warning =
     phase.kind === 'failed' ? phase.issue : phase.kind === 'active' ? phase.warning : null
   return (
@@ -150,6 +195,11 @@ export default function Terminal({ tab, active, initial, extra }: Props) {
           {(phase.kind === 'authorizing' || phase.kind === 'connecting') && <Busy />}
           {phaseText(phase, t)}
         </span>
+        {active && phase.kind === 'active' && openLibrary && (
+          <IconButton label={t('粘贴快捷指令', 'Paste snippet')} action={chooseSnippet}>
+            <SquareCode size={16} />
+          </IconButton>
+        )}
         {phase.kind === 'active' && (
           <button
             type="button"

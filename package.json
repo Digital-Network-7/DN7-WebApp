@@ -19,6 +19,7 @@
     "dev:lab": "node tools/terminal-lab.mjs",
     "e2e:terminal": "node tools/verify-terminal.mjs",
     "e2e:workspace": "node tools/verify-workspace.mjs",
+    "e2e:snippets": "node tools/verify-snippets.mjs",
     "e2e:agent": "node tools/verify-agent.mjs",
     "e2e:files-live": "node tools/verify-files.mjs",
     "e2e:files": "playwright test --config=playwright.files.config.ts"

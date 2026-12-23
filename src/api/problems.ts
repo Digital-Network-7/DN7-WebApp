@@ -18,6 +18,8 @@ export function describe(error: unknown, t: Translate) {
         '该身份已不可用，请刷新后重新选择。',
         'This identity is unavailable. Refresh to choose another.',
       )
+    case 'snippet_limit':
+      return t('个人快捷指令最多保存 500 条。', 'Your library can contain up to 500 snippets.')
     case 'identity_in_use':
       return t(
         '有设备正在使用此身份，请先解除关联。',

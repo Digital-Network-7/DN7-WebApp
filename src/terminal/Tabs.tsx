@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { SquareTerminal, X } from 'lucide-react'
 import { Busy, IconButton } from '../ui/common'
 import { useLocale } from '../ui/locale'
+import type { Destination } from '../snippets/model'
 import type { Authority } from './gateway'
 import type { Dimensions } from './wire'
 import './tabs.css'
@@ -80,17 +81,25 @@ export function TabList({ tabs }: { tabs: Tabs }) {
 export function Terminals({
   tabs,
   initialSize,
+  openLibrary,
   extra,
 }: {
   tabs: Tabs
   initialSize?: Dimensions
+  openLibrary?: (target: Destination) => void
   extra?: ExtraControls
 }) {
   return (
     <>
       {tabs.items.map((tab) => (
         <Suspense key={tab.id} fallback={tabs.active === tab.id ? <Busy /> : null}>
-          <Terminal tab={tab} active={tab.id === tabs.active} initial={initialSize} extra={extra} />
+          <Terminal
+            tab={tab}
+            active={tab.id === tabs.active}
+            initial={initialSize}
+            extra={extra}
+            openLibrary={openLibrary}
+          />
         </Suspense>
       ))}
     </>

@@ -1,3 +1,4 @@
+import type { Destination } from '../snippets/model'
 import { usePlan } from '../account/usePlan'
 import { Account } from '../account/Account'
 import { useFiles } from '../transfer/useFiles'
@@ -20,6 +21,7 @@ import {
   RefreshCw,
   Search,
   Server,
+  SquareCode,
   ShieldCheck,
   X,
 } from 'lucide-react'
@@ -233,7 +235,9 @@ function Empty({ category, create }: { category: Category; create: () => void })
   )
 }
 
+const SnippetDialog = lazy(() => import('../snippets/SnippetDialog'))
 export function Workspace({ session, signOut }: Props) {
+  const [library, setLibrary] = useState<{ target?: Destination } | null>(null)
   const { t } = useLocale()
   const { snapshot, refreshing, error, refresh, commit } = useCatalog(session, signOut)
   const agents = useAgents(session, signOut)
@@ -269,7 +273,7 @@ export function Workspace({ session, signOut }: Props) {
   const fileDevice = ssh?.deviceId ?? (isDevice && !agent ? d?.id : undefined)
   const access = fileDevice ? files.state.links.get(fileDevice) : undefined
   const activeFiles = files.state.jobs.filter((job) => job.active).length
-  const modalOpen = accountOpen || dialog !== null || agentModal !== null
+  const modalOpen = library !== null || accountOpen || dialog !== null || agentModal !== null
   const currentLabel =
     agent?.device_name ??
     target?.item.name ??
@@ -362,6 +366,9 @@ export function Workspace({ session, signOut }: Props) {
           action={() => changeView('identities')}
         >
           <KeyRound size={20} />
+        </IconButton>
+        <IconButton label={t('快捷指令', 'Snippets')} action={() => setLibrary({})}>
+          <SquareCode size={20} />
         </IconButton>
         {(files.state.focus || files.state.jobs.length > 0) && (
           <IconButton
@@ -468,7 +475,7 @@ export function Workspace({ session, signOut }: Props) {
             )}
           </Problem>
         )}
-        <Terminals tabs={tabs} />
+        <Terminals tabs={tabs} openLibrary={(target) => setLibrary({ target })} />
         {tabs.active ? null : agent ? (
           <AgentDetails
             standby={agents.standby}
@@ -523,6 +530,22 @@ export function Workspace({ session, signOut }: Props) {
           }
         >
           <FileDock {...files} />
+        </Suspense>
+      )}
+      {library && (
+        <Suspense
+          fallback={
+            <div role="status" className="file-opening">
+              <Busy />
+            </div>
+          }
+        >
+          <SnippetDialog
+            session={session}
+            target={library.target?.tab === tabs.active ? library.target : undefined}
+            dismiss={() => setLibrary(null)}
+            signOut={signOut}
+          />
         </Suspense>
       )}
       {accountOpen && (

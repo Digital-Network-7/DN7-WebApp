@@ -222,13 +222,13 @@ describe('terminal bytes, flow control and termination', () => {
   })
   it('splits a paste without truncating and rejects an oversized paste as a unit', async () => {
     const { stream, socket, phases } = await active()
-    stream.input(new Uint8Array(INPUT_BYTES))
+    expect(stream.input(new Uint8Array(INPUT_BYTES))).toBe(true)
     expect(socket.frames.slice(1).map((chunk) => (chunk as Uint8Array).length)).toEqual([
       FRAME_BYTES,
       FRAME_BYTES,
     ])
     socket.bufferedAmount = 2
-    stream.input(new Uint8Array(INPUT_BYTES - 1))
+    expect(stream.input(new Uint8Array(INPUT_BYTES - 1))).toBe(false)
     expect(socket.frames).toHaveLength(3)
     expect(phases.at(-1)).toEqual({ kind: 'active', warning: 'overload' })
     stream.dispose()

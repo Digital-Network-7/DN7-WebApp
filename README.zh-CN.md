@@ -42,6 +42,12 @@ npm run dev
 
 本地保留[终端](tests/contract-v1.json)、[Agent](tests/agent-v1.json) 和[文件任务](tests/transfer-v1.json)的 V1 原始 JSON 文本，含格式错误的反例。执行 `npm run sync:core -- ../DN7-Core`，可从[脚本](scripts/sync-core.mjs)校验的指定提交重新生成。
 
+## 个人快捷指令
+
+点击侧栏的 **快捷指令** 搜索、编辑或删除自己的记录。服务器以可读文本保存内容，请勿保存任何凭据或敏感信息。每个账户最多保存 500 条。名称长度为 1–80 个字符，正文限单行非空文本，最多 2048 个 UTF-8 字节。控制符、换行符、格式控制符和默认可忽略的 Unicode 字符都会被拒绝。
+
+打开已连接终端工具栏中的 **粘贴快捷指令**，选择 **预览**。逐一核对主机、身份和完整内容，确认后点击 **仅粘贴文本**。客户端复核指令版本与账户，保留空格，仅向当前会话发送一次原文，不附加回车。终端内运行的程序仍可能立即响应输入。预览在 30 秒后、页面进入后台或会话结束时失效。不会自动执行、重试、展开变量或群发。
+
 ## SFTP 文件
 
 文件入口默认关闭。构建时使用 `VITE_DN7_TRANSFER_ALLOWLIST` 配置允许的 HTTPS 来源，多个来源以逗号分隔。例如 `https://files.example.invalid:17445`，不带尾部斜杠、路径或参数。文件节点与工作台使用不同主机名。根据 [Core V1 文件协议](https://github.com/Digital-Network-7/DN7-Core/blob/main/contracts/transfer/v1/README.zh-CN.md)，Server 必须授权具体设备、身份、双方版本和操作。此配置只能缩小授权范围。
@@ -90,7 +96,7 @@ DN7_BROWSER=firefox npm run e2e:files
 DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:live
 ```
 
-本地联调需要支持会员接口的 DN7 Server。套件在新建的私有目录中启动独立服务，创建测试账户，检查无障碍、资产编辑、双标签并发冲突和退出登录，进程结束时清理测试数据库。设置 `DN7_BROWSER=chrome` 可使用本机已安装的 Google Chrome，在独立上下文中运行。标准 CI 分别在 Chromium 与 Firefox 中执行无需独立 Server 的测试，检查浏览器的 Origin 请求头。两款浏览器也支持 `e2e:live`。下文的 SSH 测试使用 Chromium 的临时证书公钥校验机制。
+本地联调需要支持会员与快捷指令接口的 DN7 Server。套件在新建的私有目录中启动独立服务，创建测试账户，检查无障碍、资产编辑、双标签并发冲突和退出登录，进程结束时清理测试数据库。设置 `DN7_BROWSER=chrome` 可使用本机已安装的 Google Chrome，在独立上下文中运行。标准 CI 分别在 Chromium 与 Firefox 中执行无需独立 Server 的测试，检查浏览器的 Origin 请求头。两款浏览器也支持 `e2e:live`。下文的 SSH 测试使用 Chromium 的临时证书公钥校验机制。
 
 ## 真实终端测试
 
@@ -114,6 +120,10 @@ DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug npm run e2e:workspace
 
 若 Relay 的 `tools/lab/integrated.py` 位于其他目录，用 `DN7_INTEGRATED_FIXTURE` 指定路径。测试结束后自动清理一次性凭据与临时构建。保存在 `test-results/workspace.png` 的截图可能包含系统用户名，仅供本机验收。
 
+## 验证明示确认的粘贴
+
+使用上面的[工作台联调环境](tools/workspace-fixture.mjs)和相同环境变量，运行 `npm run e2e:snippets`。按下一节配置 NSS 后，加上 `DN7_BROWSER=firefox` 复测。[测试脚本](tools/verify-snippets.mjs)在受限 PTY 上验证取消、字节完全一致、单独按回车和核对期间撤销权限。只使用合成测试文本。
+
 ## 使用 OpenSSH 验证 SFTP
 
 使用与工作台测试相同的本地构建路径。[Relay 联调环境](https://github.com/Digital-Network-7/DN7-Relay/tree/main/tools/lab)需支持 `--files`，本机 OpenSSH 需包含 `sftp-server`。测试会创建独立账户、临时文件根目录及两个 Relay 角色。两个引擎依次运行，确保固定回环端口空闲。
@@ -131,7 +141,7 @@ Chromium 仅在本次测试进程中固定临时公钥。Firefox 使用 PATH 中
 
 ### 持续集成
 
-独立 Linux 作业[固定 Server 和 Relay 的公开提交](scripts/ci-stack.sh)，分别校验各自的 Core 锁，并使用冻结的 Cargo 依赖进行构建。[浏览器检查](scripts/ci-browser.sh)在短时回环环境中运行工作台与文件联调。Firefox 使用隔离的 NSS 配置文件。作业不会公开浏览器凭据、截图、终端输出或追踪文件。如需排查失败，请在本地使用相同提交和上方命令复现。
+独立 Linux 作业[固定 Server 和 Relay 的公开提交](scripts/ci-stack.sh)，分别校验各自的 Core 锁，并使用冻结的 Cargo 依赖进行构建。[浏览器检查](scripts/ci-browser.sh)在短时回环环境中运行真实账户、工作台、快捷指令和文件联调。Firefox 使用隔离的 NSS 配置文件。作业不会公开浏览器凭据、截图、终端输出或追踪文件。如需排查失败，请在本地使用相同提交和上方命令复现。
 
 ## Agent 替换与撤销联调
 

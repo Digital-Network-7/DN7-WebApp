@@ -83,7 +83,7 @@ function signedCredentials(scratch) {
   ])
   return { key: readFileSync(key), cert: readFileSync(cert) }
 }
-async function isolatedFirefox(scratch, directory, run) {
+async function isolatedFirefox(scratch, directory, files, run) {
   const profile = join(scratch, 'profile')
   mkdirSync(profile, { mode: 0o700 })
   const tool = process.env.DN7_NSS_CERTUTIL || 'certutil'
@@ -100,7 +100,7 @@ async function isolatedFirefox(scratch, directory, run) {
     '-i',
     join(scratch, 'ca.pem'),
   ])
-  for (const filename of ['web-ca.der', 'transfer-ca.der']) {
+  for (const filename of files ? ['web-ca.der', 'transfer-ca.der'] : ['web-ca.der']) {
     command(tool, ['-A', ...db, '-n', filename, '-t', 'C,,', '-i', join(directory, filename)])
   }
   const session = await firefox.launchPersistentContext(profile, {
@@ -116,13 +116,13 @@ async function isolatedFirefox(scratch, directory, run) {
     await session.close()
   }
 }
-export async function withWorkspace(exercise, { files = false } = {}) {
+export async function withWorkspace(exercise, { files = false, allowFirefox = false } = {}) {
   const bin = process.env.DN7_RELAY_BIN_DIR,
     server = process.env.DN7_LIVE_SERVER
   if (!bin || !server) throw Error('Set DN7_RELAY_BIN_DIR and DN7_LIVE_SERVER')
   const script = process.env.DN7_INTEGRATED_FIXTURE ?? '../DN7-Relay/tools/lab/integrated.py'
   const scratch = mkdtempSync(join(tmpdir(), 'dn7-web-preview-'))
-  const useFirefox = files && process.env.DN7_BROWSER === 'firefox'
+  const useFirefox = (files || allowFirefox) && process.env.DN7_BROWSER === 'firefox'
   try {
     const outDir = join(scratch, 'dist')
     const https = useFirefox ? signedCredentials(scratch) : credentials(scratch)
@@ -149,7 +149,7 @@ export async function withWorkspace(exercise, { files = false } = {}) {
       })
       try {
         const run = (page) => exercise(page, account)
-        if (useFirefox) return await isolatedFirefox(scratch, directory, run)
+        if (useFirefox) return await isolatedFirefox(scratch, directory, files, run)
         const pins = [certPin(https.cert), certPin(readFileSync(join(directory, 'terminal.der')))]
         if (files) pins.push(certPin(readFileSync(join(directory, 'transfer.der'))))
         await withBrowser(pins, run)

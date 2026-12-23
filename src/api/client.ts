@@ -44,12 +44,12 @@ type Mutation = {
 }
 const problemSchema = z.object({ error: z.object({ code: z.string() }) })
 
-async function request<T>(
+export async function request<T>(
   path: string,
   result: z.ZodType<T>,
   mutation?: Mutation,
   signal?: AbortSignal,
-  strictSnapshot = false,
+  strict?: { status: 200 | 201 | 204; limit?: number },
 ): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (mutation?.csrf) headers.set('X-CSRF-Token', mutation.csrf)
@@ -75,9 +75,10 @@ async function request<T>(
       )
     }
     if (response.status !== 204 && !json) throw new ApiProblem('invalid_response')
-    if (strictSnapshot) {
-      if (response.status !== 200) throw new ApiProblem('invalid_response')
-      return decodeSnapshot(await readJSON(response), result)
+    if (strict) {
+      if (response.status !== strict.status) throw new ApiProblem('invalid_response')
+      if (response.status !== 204)
+        return decodeSnapshot(await readJSON(response, strict.limit), result, strict.limit)
     }
     const parsed = result.safeParse(
       response.status === 204 ? undefined : await response.json().catch(() => null),
@@ -149,7 +150,9 @@ export async function verifySession(session: Session, signal?: AbortSignal) {
   return verified
 }
 export async function membership(session: Session, signal?: AbortSignal) {
-  const data = await request('account/membership', membershipSchema, undefined, signal, true)
+  const data = await request('account/membership', membershipSchema, undefined, signal, {
+    status: 200,
+  })
   const verified = await verifySession(session, signal)
   if (data.plan !== verified.user.plan) throw new ApiProblem('invalid_response')
   return data

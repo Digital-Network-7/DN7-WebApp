@@ -27,9 +27,9 @@ export function decodeList<T>(wire: string, schema: z.ZodType<T>): T {
   return parseObject(wire, schema, LIST_BYTES, true)
 }
 
-// Account snapshots use explicit nulls for unconfigured plan fields.
-export function decodeSnapshot<T>(wire: string, schema: z.ZodType<T>): T {
-  return parseObject(wire, schema, MESSAGE_BYTES, true, true)
+// Account and paginated inventory responses may include explicit null fields.
+export function decodeSnapshot<T>(wire: string, schema: z.ZodType<T>, limit = MESSAGE_BYTES): T {
+  return parseObject(wire, schema, limit, true, true)
 }
 function parseObject<T>(
   wire: string,

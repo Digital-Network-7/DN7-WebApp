@@ -42,6 +42,12 @@ Each new tab requests a distinct grant. Only after the assigned Relay acknowledg
 
 The [terminal](tests/contract-v1.json), [Agent](tests/agent-v1.json) and [file task](tests/transfer-v1.json) fixtures preserve the original JSON text, including malformed examples. Run `npm run sync:core -- ../DN7-Core` to regenerate them from the exact commit verified by the [sync script](scripts/sync-core.mjs).
 
+## Personal snippets
+
+Use **Snippets** on the left to search, edit or remove your own entries. The server stores readable text. Keep credentials and sensitive material out of the library. Each account can save up to 500 entries, each with a name of 1–80 characters and one nonblank line of at most 2048 UTF-8 bytes. Control characters, hard line breaks, formatting controls and default-ignorable Unicode characters are rejected.
+
+To paste, open **Paste snippet** inside the connected terminal. Choose **Review**, check the host, identity and complete text, then confirm. The client verifies the saved version and account, preserves spaces and sends the exact text once to that same session. It sends no Return key. Programs running in the terminal may still react immediately to input. A review expires after 30 seconds, when the page is hidden or when the terminal closes. No automatic execution, retry, placeholder expansion or broadcast is available.
+
 ## SFTP files
 
 Build with `VITE_DN7_TRANSFER_ALLOWLIST` set to the approved HTTPS origins, separated by commas. Use canonical origins such as `https://files.example.invalid:17445` without a trailing slash, path or parameters. Give file relays a hostname separate from the workbench. File access defaults to disabled. The [Core V1 contract](https://github.com/Digital-Network-7/DN7-Core/tree/main/contracts/transfer/v1) requires Server to authorize the exact device, identity, revisions and operation. This build setting can only narrow those permissions.
@@ -90,7 +96,7 @@ Unit tests exercise the API boundary and input handling. The browser suite uses 
 DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:live
 ```
 
-The live suite requires the membership endpoint. It starts a disposable local server in a new private directory. It creates test accounts, checks accessibility, edits inventory, races two browser tabs, verifies sign-out, and removes the test database on process exit. Set `DN7_BROWSER=chrome` to use an installed Google Chrome in an isolated browser context. The standard CI job runs the self-contained tests in Chromium and Firefox, including verification of the browser's Origin header. Both engines also support `e2e:live`. The SSH checks below use Chromium's temporary certificate pins.
+The live suite requires the membership and snippets endpoints. It starts a disposable local server in a new private directory. It creates test accounts, checks accessibility, edits inventory, races two browser tabs, verifies sign-out, and removes the test database on process exit. Set `DN7_BROWSER=chrome` to use an installed Google Chrome in an isolated browser context. The standard CI job runs the self-contained tests in Chromium and Firefox, including verification of the browser's Origin header. Both engines also support `e2e:live`. The SSH checks below use Chromium's temporary certificate pins.
 
 ## Test a real PTY
 
@@ -114,6 +120,10 @@ DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug npm run e2e:workspace
 
 Override `DN7_INTEGRATED_FIXTURE` to select a different location for Relay's `tools/lab/integrated.py`. The runner removes private credentials and the test build on exit. The local screenshot in `test-results/workspace.png` can include the operating system username. Keep it private.
 
+## Test an explicit paste
+
+Use the [workspace fixture](tools/workspace-fixture.mjs) and the same environment variables as above. Run `npm run e2e:snippets`, then repeat with `DN7_BROWSER=firefox` and NSS configured as below. The [test](tools/verify-snippets.mjs) opens a restricted PTY and checks cancellation, exact bytes, separate keyboard execution and revocation during confirmation. Only synthetic text is used.
+
 ## Test SFTP over OpenSSH
 
 Use the same local build paths as the workspace check. The [Relay fixture](https://github.com/Digital-Network-7/DN7-Relay/tree/main/tools/lab) must support `--files` and the local OpenSSH installation must provide `sftp-server`. The runner starts an isolated account, file root and two Relay roles. Run the engines one at a time with the fixed loopback ports available.
@@ -131,7 +141,7 @@ The [live suite](tools/verify-files.mjs) opens SSH and SFTP together, verifies U
 
 ### Continuous integration
 
-A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) run the workspace and file suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.
+A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) run the live account, workspace, snippet and file suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.
 
 ## Test Agent replacement and revocation
 

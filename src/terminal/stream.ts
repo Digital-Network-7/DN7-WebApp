@@ -262,21 +262,23 @@ export class Stream {
     this.send({ v: 1, type: 'terminal.resize', payload: value })
   }
 
-  input(bytes: Uint8Array) {
-    if (this.stopped || this.phase.kind !== 'active' || !bytes.length) return
+  input(bytes: Uint8Array): boolean {
+    if (this.stopped || this.phase.kind !== 'active' || !bytes.length) return false
     const ws = this.socket
     if (!ws || ws.readyState !== 1) {
       this.fail('interrupted')
-      return
+      return false
     }
     if (ws.bufferedAmount + bytes.byteLength > INPUT_BYTES) {
       this.change({ kind: 'active', warning: 'overload' })
-      return
+      return false
     }
     try {
       for (let i = 0; i < bytes.length; i += FRAME_BYTES) ws.send(bytes.slice(i, i + FRAME_BYTES))
+      return true
     } catch {
       this.fail('interrupted')
+      return false
     }
   }
 
