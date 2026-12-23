@@ -45,3 +45,21 @@ writeFileSync(
   new URL('../tests/agent-v1.json', import.meta.url),
   JSON.stringify({ commit: agentCommit, cases: agentCases }, null, 2) + '\n',
 )
+
+const transferCommit = '8e3e55a805c25f5607e606692f6f72ce0112d12fd937243abadb8a05227219d1'
+const transferPath = 'contracts/transfer/v1/fixtures/'
+const transferCases = []
+for (const file of git('ls-tree', '-r', '--name-only', transferCommit, transferPath)
+  .trim()
+  .split('\n')) {
+  const [kind, name] = file.slice(transferPath.length).split('/')
+  if (!name.endsWith('.json')) continue
+  const role = name.split('.')[0]
+  if (['create', 'issued', 'status', 'listing'].includes(role))
+    transferCases.push({ kind, role, name, raw: git('show', transferCommit + ':' + file) })
+}
+if (!transferCases.length) throw Error('Missing transfer V1 cases')
+writeFileSync(
+  new URL('../tests/transfer-v1.json', import.meta.url),
+  JSON.stringify({ commit: transferCommit, cases: transferCases }, null, 2) + '\n',
+)

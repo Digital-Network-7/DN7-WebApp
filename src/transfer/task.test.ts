@@ -1,0 +1,260 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { download, grant, id, ids, origin, report, target } from '../../tests/file-helpers'
+import { ApiProblem } from '../api/client'
+import { memoryLimit, output, receive, type Sink } from './download'
+import { Task, type Control, type Selection } from './task'
+import type { Operation } from './wire'
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+const upload: Selection = { operation: 'upload', file: new File(['abc'], 'new'), path: 'new' }
+const get: Selection = { operation: 'download', path: 'new', bytes: '3' }
+function control(op: Operation = 'upload') {
+  return {
+    issue: vi.fn<Control['issue']>().mockResolvedValue(grant(op)),
+    recover: vi.fn<Control['recover']>().mockResolvedValue(report(op, 'pending', 0, 0)),
+    status: vi.fn<Control['status']>().mockResolvedValue(report(op)),
+    cancel: vi.fn<Control['cancel']>().mockResolvedValue(report(op, 'cancelled', 0, 1)),
+  }
+}
+function local() {
+  const stream = {
+    write: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    abort: vi.fn().mockResolvedValue(undefined),
+  }
+  const handle = {
+    createWritable: vi.fn().mockResolvedValue(stream),
+  } as unknown as FileSystemFileHandle
+  return { stream, handle }
+}
+it('uses read-only recovery when creation was lost and never resends the original intent', async () => {
+  const api = control()
+  api.issue.mockRejectedValue(new ApiProblem('network'))
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const task = new Task(target, upload, api, vi.fn())
+  await Promise.all([task.start(), task.start()])
+  expect(api.recover).toHaveBeenCalledWith(api.issue.mock.calls[0]![0])
+  expect(task.phase).toBe('review')
+  expect(task.remoteId).toBe(id)
+  api.status.mockResolvedValue(report('upload', 'cancelled', 0, 0))
+  await task.verify()
+  await task.start()
+  expect(task.phase).toBe('cancelled')
+  expect(api.issue).toHaveBeenCalledOnce()
+  expect(api.cancel).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+})
+it('does not issue after explicit cancellation or recover a known denial', async () => {
+  const api = control()
+  const cancelled = new Task(target, upload, api, vi.fn())
+  cancelled.cancel()
+  await cancelled.start()
+  expect(cancelled.phase).toBe('cancelled')
+  expect(api.issue).not.toHaveBeenCalled()
+  api.issue.mockRejectedValue(new ApiProblem('transfer_denied', 403))
+  const denied = new Task(target, upload, api, vi.fn())
+  await denied.start()
+  expect(denied.issue).toBe('denied')
+  expect(api.recover).not.toHaveBeenCalled()
+})
+it('cancels a late grant without redeeming it', async () => {
+  const api = control()
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const task = new Task(target, upload, api, vi.fn())
+  const pending = task.start()
+  task.cancel()
+  task.cancel()
+  await pending
+  expect(task.phase).toBe('cancelled')
+  expect(api.cancel).toHaveBeenCalledExactlyOnceWith(id)
+  expect(fetch).not.toHaveBeenCalled()
+})
+it('does not send a ticket or DELETE a substituted transfer after invalid issuance', async () => {
+  const api = control()
+  const bad = grant('upload', ids.identity_id)
+  api.issue.mockResolvedValue({
+    ...bad,
+    relay_url: bad.relay_url.replace(origin, 'https://other.invalid'),
+  })
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const task = new Task(target, upload, api, vi.fn())
+  await task.start()
+  expect(api.cancel).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+  expect(task.remoteId).toBe(id)
+})
+it('records indeterminate publication and cleanup, preserving its ID through a failed check', async () => {
+  const api = control()
+  const uncertain = { ...report('upload', 'uncertain'), cleanup_pending: true }
+  api.status.mockResolvedValueOnce(uncertain).mockRejectedValueOnce(new Error())
+  const fetch = vi.fn().mockRejectedValue(new Error())
+  vi.stubGlobal('fetch', fetch)
+  const task = new Task(target, upload, api, vi.fn())
+  await task.start()
+  expect(task.phase).toBe('uncertain')
+  expect(task.canCancel).toBe(false)
+  await task.verify()
+  task.cancel()
+  await task.start()
+  expect(task.phase).toBe('uncertain')
+  expect(task.remoteId).toBe(id)
+  expect(task.record?.cleanup_pending).toBe(true)
+  expect(fetch).toHaveBeenCalledOnce()
+  expect(api.cancel).not.toHaveBeenCalled()
+})
+it('distinguishes a confirmed upload from an unverified success response', async () => {
+  const api = control()
+  const fetch = vi.fn().mockResolvedValue(Response.json(report('upload', 'succeeded', 2)))
+  vi.stubGlobal('fetch', fetch)
+  api.status.mockRejectedValueOnce(new Error())
+  const task = new Task(target, upload, api, vi.fn())
+  await task.start()
+  expect(task.phase).toBe('review')
+  await task.verify()
+  expect(task.phase).toBe('succeeded')
+  expect(task.transferred).toBe(3n)
+  expect(fetch).toHaveBeenCalledOnce()
+})
+it('shows only confirmed PUT progress and handles cancellation after commit intent', async () => {
+  vi.useFakeTimers()
+  const api = control()
+  api.status
+    .mockResolvedValueOnce(report('upload', 'streaming', 2, 2))
+    .mockResolvedValueOnce(report('upload', 'committing', 3, 3))
+  api.cancel.mockResolvedValue({ ...report('upload', 'uncertain', 3, 3), cleanup_pending: true })
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockImplementation(
+      (_, opts) =>
+        new Promise((_, reject) =>
+          opts!.signal!.addEventListener('abort', () => reject(new Error())),
+        ),
+    )
+  vi.stubGlobal('fetch', fetch)
+  const task = new Task(target, upload, api, vi.fn())
+  const pending = task.start()
+  await vi.advanceTimersByTimeAsync(10)
+  expect(task.transferred).toBe(0n)
+  await vi.advanceTimersByTimeAsync(910)
+  expect(task.transferred).toBe(2n)
+  await vi.advanceTimersByTimeAsync(910)
+  expect(task.phase).toBe('committing')
+  task.cancel()
+  await pending
+  expect(task.phase).toBe('uncertain')
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(api.status).toHaveBeenCalledTimes(2)
+  expect(api.cancel).toHaveBeenCalledOnce()
+})
+it('commits only after receiving every byte, remote EOF confirmation and a successful local close', async () => {
+  vi.useFakeTimers()
+  const api = control('download')
+  const { handle, stream } = local()
+  api.status.mockResolvedValueOnce(report('download', 'streaming', 2, 2))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(download()))
+  const task = new Task(target, { ...get, handle }, api, vi.fn())
+  const pending = task.start()
+  await vi.advanceTimersByTimeAsync(100)
+  expect(stream.write).toHaveBeenCalledOnce()
+  expect(stream.close).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(150)
+  await pending
+  expect(stream.close).toHaveBeenCalledOnce()
+  expect(stream.abort).not.toHaveBeenCalled()
+  expect(task.phase).toBe('succeeded')
+})
+it.each(['short', 'surplus', 'changed', 'no approval', 'write', 'close'])(
+  'discards the temporary file on %s without replay',
+  async (problem) => {
+    const { handle, stream } = local()
+    const api = control('download')
+    const response = download(
+      new Uint8Array(problem === 'short' ? 2 : problem === 'surplus' ? 4 : 3),
+      problem === 'changed' ? 2 : 3,
+    )
+    if (problem === 'write') stream.write.mockRejectedValue(new Error())
+    if (problem === 'close') stream.close.mockRejectedValue(new Error())
+    if (problem === 'no approval') api.status.mockResolvedValue(report('download', 'failed'))
+    const fetch = vi.fn().mockResolvedValue(response)
+    vi.stubGlobal('fetch', fetch)
+    const task = new Task(target, { ...get, handle }, api, vi.fn())
+    await task.start()
+    expect(task.phase).toBe('failed')
+    if (problem !== 'changed') expect(stream.abort).toHaveBeenCalledOnce()
+    if (problem !== 'close') expect(stream.close).not.toHaveBeenCalled()
+    expect(fetch).toHaveBeenCalledOnce()
+  },
+)
+it('interrupts a blocked download and discards its local temporary data', async () => {
+  const api = control('download')
+  const { handle, stream } = local()
+  const cancel = vi.fn()
+  const response = download(
+    new ReadableStream({
+      start(c) {
+        c.enqueue(new Uint8Array([1]))
+      },
+      cancel,
+    }),
+  )
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+  const task = new Task(target, { ...get, handle }, api, (t) => {
+    if (t.transferred === 1n) t.cancel()
+  })
+  await task.start()
+  expect(task.phase).toBe('cancelled')
+  expect(stream.abort).toHaveBeenCalledOnce()
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(stream.close).not.toHaveBeenCalled()
+})
+it('bounds the no-picker fallback by the reserved budget even for a download without list access', async () => {
+  const api = control('download')
+  const fetch = vi.fn().mockResolvedValueOnce(download()).mockResolvedValueOnce(download())
+  vi.stubGlobal('fetch', fetch)
+  const direct = { operation: 'download' as const, path: 'test' }
+  const task = new Task(
+    { ...target, operations: ['download'] },
+    { ...direct, available: 9n },
+    api,
+    vi.fn(),
+  )
+  expect(task.reserved).toBe(9n)
+  await task.start()
+  expect(task.phase).toBe('staged')
+  expect(task.reserved).toBe(3n)
+  expect(await task.blob?.text()).toBe('***')
+  const full = new Task(target, { ...direct, available: 2n }, api, vi.fn())
+  await full.start()
+  expect(full.phase).toBe('review')
+  expect(full.blob).toBeUndefined()
+  expect(full.reserved).toBe(0n)
+  await expect(output(undefined, BigInt(memoryLimit) + 1n)).rejects.toThrow()
+  expect(() => new Task(target, { ...get, available: 2n }, api, vi.fn())).toThrow()
+})
+it('splits oversized reads into sequential writes of at most 64 KiB', async () => {
+  const data = new Uint8Array(131073)
+  const writes: number[] = []
+  const sink: Sink = {
+    write: async (bytes) => {
+      writes.push(bytes.byteLength)
+    },
+    finish: vi.fn(),
+    abort: vi.fn(),
+  }
+  const progress = vi.fn()
+  await receive(
+    download(data, data.length),
+    BigInt(data.length),
+    sink,
+    new AbortController().signal,
+    progress,
+  )
+  expect(writes).toEqual([65536, 65536, 1])
+  expect(progress.mock.calls.map(([n]) => n)).toEqual([65536n, 131072n, 131073n])
+  expect(sink.finish).not.toHaveBeenCalled()
+})

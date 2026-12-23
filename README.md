@@ -32,7 +32,7 @@ To enable the connection button, set `VITE_DN7_RELAY_ALLOWLIST` at build time to
 
 Each new tab requests a distinct grant. Only after the assigned Relay acknowledges the request, session, terminal size, and output window does [xterm.js](https://xtermjs.org/) accept keyboard input. Resizes are sent in character cells. Output is acknowledged after rendering, in raw bytes. Disconnected tabs never resend input. The browser keeps terminal contents and tickets only in memory.
 
-The local [V1 fixtures](tests/contract-v1.json) preserve the original JSON text, including malformed examples. Run `npm run sync:core -- ../DN7-Core` to regenerate them from the exact commit verified by the [sync script](scripts/sync-core.mjs).
+The [terminal](tests/contract-v1.json), [Agent](tests/agent-v1.json) and [file task](tests/transfer-v1.json) fixtures preserve the original JSON text, including malformed examples. Run `npm run sync:core -- ../DN7-Core` to regenerate them from the exact commit verified by the [sync script](scripts/sync-core.mjs).
 
 ## Pair an Agent
 

@@ -32,7 +32,7 @@ npm run dev
 
 每个新标签单独申请授权。中继确认请求、会话、终端尺寸和输出窗口后，[xterm.js](https://xtermjs.org/) 才会接受键盘输入。窗口变更按行列发送，输出渲染完成后按原始字节累计确认。断开后不重发任何按键。终端内容和票据仅保存在内存中。
 
-[本地 V1 样例](tests/contract-v1.json)保留原始 JSON 文本，含格式错误的反例。执行 `npm run sync:core -- ../DN7-Core`，可从[脚本](scripts/sync-core.mjs)校验的指定提交重新生成。
+本地保留[终端](tests/contract-v1.json)、[Agent](tests/agent-v1.json) 和[文件任务](tests/transfer-v1.json)的 V1 原始 JSON 文本，含格式错误的反例。执行 `npm run sync:core -- ../DN7-Core`，可从[脚本](scripts/sync-core.mjs)校验的指定提交重新生成。
 
 ## 配对 Agent
 
