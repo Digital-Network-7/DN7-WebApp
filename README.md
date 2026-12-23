@@ -61,6 +61,8 @@ With [DN7 Agent](https://github.com/Digital-Network-7/DN7-Agent/tree/main/tools/
 
 Select the device in the same tree as your SSH hosts. A visible workbench refreshes the Agent list approximately every 30 seconds. When the Agent reports Linux measurements, the device panel shows CPU load, memory, root filesystem usage, and network bit rates. Missing metrics stay unavailable. A failed refresh clears the live indicators. Pairing does not grant terminal access.
 
+An online Agent has registered with Server. **Standby confirmed** additionally requires a fresh `GET /api/v1/agent/routes` result for the same device and installation under the current account. Switching accounts, hiding the page, a mismatched binding or a failed check clears that indication. Standby is read-only. It exposes no node selector and grants no SSH or file access.
+
 **Replace** identifies the exact installation that will be revoked. The replacement keeps the device ID and receives a new Agent ID. **Revoke binding** remains available for existing offline devices even if new enrollment has been disabled. After an ambiguous write, refresh the list and verify the binding before trying again.
 
 ## Session and data handling
@@ -141,6 +143,8 @@ DN7_AGENT_BIN_DIR=../DN7-Agent/target/debug npm run e2e:agent
 ```
 
 The suite starts two temporary foreground installations and a private database. It transfers each short code through a private pipe, verifies the full ID and name in the browser, confirms replacement and checks retirement after each revocation. Use `DN7_BROWSER=firefox` to repeat the flow with Firefox. This suite leaves host metrics off. The browser tests cover synthetic telemetry from [Core Agent V1](tests/agent-v1.json), including missing and malformed values.
+
+For the standby check, add `DN7_ROUTE_RELAY=../DN7-Relay/target/debug/dn7-relay` to the same command. Use local builds with `--routes` support on Agent and its provisioner, `--routes-dir` on Server and `--local-routes` on Relay. Keep ports 17446, 18446 and 19092 free. The suite verifies the first Agent can be online before Relay starts, confirms standby on the replacement, checks a separate account sees no routes and verifies revocation on a mobile viewport.
 
 ## Related projects
 

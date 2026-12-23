@@ -471,6 +471,7 @@ export function Workspace({ session, signOut }: Props) {
         <Terminals tabs={tabs} />
         {tabs.active ? null : agent ? (
           <AgentDetails
+            standby={agents.standby}
             item={agent}
             show={setAgentModal}
             stale={agents.stale}

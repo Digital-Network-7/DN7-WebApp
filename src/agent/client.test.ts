@@ -1,8 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fixtures from '../../tests/agent-v1.json'
 import { decode, decodeList, ProtocolFault, LIST_BYTES } from '../api/wire'
-import { ownerRequest, ownerReply, devices, metrics, referenceOf, type Preview } from './wire'
-import { Owner, readAgents } from './client'
+import {
+  ownerRequest,
+  ownerReply,
+  devices,
+  metrics,
+  referenceOf,
+  standbyList,
+  standbyStatus,
+  type Preview,
+} from './wire'
+import { Owner, readAgents, readStandby } from './client'
 
 describe('Core Agent V1 owner and telemetry conformance', () => {
   for (const { name, kind, raw, section } of fixtures.cases) {
@@ -162,5 +171,36 @@ describe('Agent status snapshots', () => {
     await expect(readAgents(signal)).rejects.toThrow(ProtocolFault)
     http.mockResolvedValueOnce(Response.json('x'.repeat(LIST_BYTES)))
     await expect(readAgents(signal)).rejects.toThrow(ProtocolFault)
+  })
+})
+describe('Agent standby reports', () => {
+  const first = { ...current, ready: true }
+  it('accepts only the matching online installation', () => {
+    const present = { items: [first] }
+    expect(standbyStatus(available, present)).toBe(true)
+    expect(standbyStatus({ ...available, online: false }, present)).toBeUndefined()
+    expect(standbyStatus(available)).toBeUndefined()
+    expect(standbyStatus(available, { items: [{ ...prior, ready: true }] })).toBeUndefined()
+    expect(standbyStatus(available, { items: [{ ...first, ready: false }] })).toBe(false)
+  })
+  it('rejects duplicate references, extra fields, ambiguous statuses and duplicate keys', () => {
+    const read = (items: unknown[]) => () => decodeList(JSON.stringify({ items }), standbyList)
+    expect(read([first])()).toEqual({ items: [first] })
+    expect(read([first, { ...prior, ready: true }])).toThrow(ProtocolFault)
+    expect(read([first, { ...first, device_id: crypto.randomUUID() }])).toThrow(ProtocolFault)
+    expect(read([{ ...first, relay: 'test' }])).toThrow(ProtocolFault)
+    expect(read([{ ...first, ready: 1 }])).toThrow(ProtocolFault)
+    expect(() => decodeList('{"items":[],"items":[]}', standbyList)).toThrow(ProtocolFault)
+  })
+  it('treats missing or malformed routes as unavailable while still rejecting expired sessions', async () => {
+    const signal = new AbortController().signal
+    http.mockResolvedValueOnce(Response.json({ items: [first] }))
+    await expect(readStandby(signal)).resolves.toEqual({ items: [first] })
+    http.mockResolvedValueOnce(Response.json({ items: [first, first] }))
+    await expect(readStandby(signal)).resolves.toBeUndefined()
+    http.mockResolvedValueOnce(Response.json({ error: { code: 'not_found' } }, { status: 404 }))
+    await expect(readStandby(signal)).resolves.toBeUndefined()
+    http.mockResolvedValueOnce(new Response(null, { status: 401 }))
+    await expect(readStandby(signal)).rejects.toMatchObject({ status: 401 })
   })
 })

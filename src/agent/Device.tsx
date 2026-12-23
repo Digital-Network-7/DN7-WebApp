@@ -15,7 +15,7 @@ import { useState, type ReactNode } from 'react'
 import { useLocale } from '../ui/locale'
 import { IconButton } from '../ui/common'
 import { basisPoints, bytes, rate } from './values'
-import type { AgentDevice, Metrics } from './wire'
+import { standbyStatus, type StandbyList, type AgentDevice, type Metrics } from './wire'
 import type { AgentAction } from './Pair'
 import './agent.css'
 
@@ -173,13 +173,16 @@ export function AgentDetails({
   show,
   stale,
   enabled,
+  standby,
 }: {
+  standby?: StandbyList
   item: AgentDevice
   show: (action: AgentAction) => void
   stale: boolean
   enabled: boolean
 }) {
   const { t } = useLocale()
+  const ready = stale || !enabled ? undefined : standbyStatus(item, standby)
   return (
     <div className="detail-scroll">
       <div className="detail">
@@ -211,6 +214,17 @@ export function AgentDetails({
           >
             <Unlink size={17} />
           </IconButton>
+        </div>
+        <div className="agent-state">
+          <span>{t('已绑定', 'Paired')}</span>
+          <span role="status" className={'agent-standby' + (ready ? ' ready' : '')}>
+            <Radio size={15} aria-hidden="true" />
+            {ready === undefined
+              ? t('待命状态不可用', 'Standby unavailable')
+              : ready
+                ? t('待命已确认', 'Standby confirmed')
+                : t('未待命', 'Not on standby')}
+          </span>
         </div>
         <section className="detail-block">
           <h2>
@@ -253,8 +267,8 @@ export function AgentDetails({
           </dl>
           <p className="hint">
             {t(
-              '已绑定 Agent 可上报设备状态。SSH 连接需要另行授权。',
-              'A paired Agent can report device status. SSH access requires separate authorization.',
+              'Agent 待命仅表示通道已准备好。SSH 和文件访问需要另行授权。',
+              'Standby confirms a channel is ready. SSH and files require separate authorization.',
             )}
           </p>
         </section>

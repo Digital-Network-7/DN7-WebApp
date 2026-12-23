@@ -11,13 +11,18 @@ import { withBrowser } from './fixture.mjs'
 
 const agent = process.env.DN7_AGENT_BIN_DIR
 const server = process.env.DN7_LIVE_SERVER
+const relay = process.env.DN7_ROUTE_RELAY
 if (!agent || !server) throw Error('Set DN7_AGENT_BIN_DIR and DN7_LIVE_SERVER')
 if (process.env.DN7_WEB_TLS_CERT || process.env.DN7_WEB_TLS_KEY)
   throw Error('Use the local test origin for this suite')
 
-const fixture = spawn('python3', ['-B', 'tools/agent-fixture.py', server, agent], {
-  stdio: ['pipe', 'pipe', 'inherit'],
-})
+const fixture = spawn(
+  'python3',
+  ['-B', 'tools/agent-fixture.py', server, agent, ...(relay ? [relay] : [])],
+  {
+    stdio: ['pipe', 'pipe', 'inherit'],
+  },
+)
 const stopped = once(fixture, 'exit')
 const lines = createInterface({ input: fixture.stdout })
 const messages = lines[Symbol.asyncIterator]()
@@ -104,6 +109,15 @@ async function exercise(page) {
     await expect(main.getByRole('heading', { name, exact: true })).toBeVisible()
     await expect(main.locator('.presence')).toHaveText('在线')
     await expect(main.getByRole('button', { name: '连接' })).toHaveCount(0)
+    if (relay) {
+      const badge = main.locator('.agent-standby')
+      if (previous)
+        await expect(async () => {
+          await click('刷新列表')
+          await expect(badge).toHaveText('待命已确认', { timeout: 800 })
+        }).toPass({ timeout: 12_000 })
+      else await expect(badge).toHaveText('未待命')
+    }
     return main.locator('dd code').allTextContents()
   }
   const first = await accept('pair')
@@ -114,11 +128,47 @@ async function exercise(page) {
   expect(second).toHaveLength(2)
   expect(second[0] === first[0] && second[1] !== first[1]).toBe(true)
   process.stdout.write('Verified device continuity and retirement of the replaced Agent\n')
-  mkdirSync('test-results', { recursive: true })
-  await page.screenshot({ path: 'test-results/agent.png' })
+  if (relay) {
+    const other = await page
+      .context()
+      .browser()
+      .newContext({ locale: 'zh-CN', viewport: { width: 360, height: 740 } })
+    try {
+      const outsider = await other.newPage()
+      await outsider.goto('http://localhost:5173')
+      await outsider.getByRole('button', { name: '创建账户', exact: true }).click()
+      await outsider.getByLabel('邮箱').fill('qa-' + randomUUID() + '@example.invalid')
+      try {
+        await outsider.getByLabel('密码', { exact: true }).fill(randomUUID())
+      } catch {
+        throw Error('Unable to enter independent password')
+      }
+      await outsider.getByRole('button', { name: '创建账户', exact: true }).click()
+      await expect(outsider.getByRole('heading', { name: '添加第一台设备' })).toBeVisible()
+      const list = await other.request.get('http://localhost:5173/api/v1/agent/routes')
+      expect(list.status()).toBe(200)
+      const body = await list.json()
+      expect(Array.isArray(body.items) && body.items.length === 0).toBe(true)
+      await expect(outsider.locator('.agent-standby')).toHaveCount(0)
+    } finally {
+      await other.close()
+    }
+    await page.bringToFront()
+    await page.setViewportSize({ width: 390, height: 812 })
+    await expect(main.locator('.agent-standby')).toHaveText('待命已确认')
+    await expect(main.getByRole('button', { name: /连接|文件/ })).toHaveCount(0)
+    process.stdout.write(
+      'Verified online without Relay, confirmed standby on mobile and independent owner isolation\n',
+    )
+  }
+  if (!process.env.CI) {
+    mkdirSync('test-results', { recursive: true })
+    await page.screenshot({ path: 'test-results/agent.png' })
+  }
   await click('撤销绑定')
   await click('确认撤销')
   await expect(page.getByRole('heading', { name: '添加第一台设备' })).toBeVisible()
+  await expect(main.locator('.agent-standby')).toHaveCount(0)
   await read('done', 'revoked')
   expect(
     await page.evaluate(() => [...Object.keys(sessionStorage), ...Object.keys(localStorage)]),

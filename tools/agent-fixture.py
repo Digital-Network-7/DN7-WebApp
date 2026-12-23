@@ -1,6 +1,7 @@
 """Create two disposable local installations and keep their codes in private pipes."""
 
 import contextlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,7 @@ def available(port):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(("127.0.0.1", port))
+        sock.listen(1)
 
 
 def ready(server):
@@ -64,7 +66,24 @@ def ready(server):
     require(False)
 
 
-def pair(binary, path, name, scope):
+def relay_ready(relay):
+    until = time.monotonic() + 10
+    while time.monotonic() < until:
+        require(relay.poll() is None)
+        client = http.client.HTTPConnection("127.0.0.1", 19092, timeout=0.5)
+        try:
+            client.request("GET", "/readyz")
+            if client.getresponse().status == 200:
+                return
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            client.close()
+        time.sleep(0.1)
+    require(False)
+
+
+def pair(binary, path, name, scope, routes):
     # DN7 Agent requires a true FIFO for private operator output. Node's
     # Unix child stdio can be a socket pair, so use subprocess.PIPE here.
     with child(binary, "pair", path, name, "--operator-pipe", output=True) as pairing:
@@ -72,7 +91,8 @@ def pair(binary, path, name, scope):
         require(prompt["device_name"] == name and len(prompt["code"]) == 8)
         send("pending", name=name, pairing=prompt["pairing_id"], code=prompt["code"])
         require(pairing.wait(timeout=25) == 0)
-    service = scope.enter_context(child(binary, "run", path, notices=True))
+    flags = ["--routes"] if routes else []
+    service = scope.enter_context(child(binary, "run", path, *flags, notices=True))
     require(service.stderr.readline(512).strip() == b"Registered.")
     return service
 
@@ -81,12 +101,17 @@ def retired(process, path):
     require(process.wait(timeout=12) != 0 and (path / "retired").is_file())
 
 
-def exercise(server, bindir, root):
+def exercise(server, bindir, root, relay):
     available(18700)
     available(18444)
     setup = root / "fixture"
     agent = bindir / "dn7-agent-local"
-    with child(bindir / "examples" / "provision", setup, "--second") as init:
+    if relay:
+        for port in (18446, 17446, 19092):
+            available(port)
+    flags = ["--routes"] if relay else []
+    route_args = ["--routes-dir", setup / "server-routes"] if relay else []
+    with child(bindir / "examples" / "provision", setup, "--second", *flags) as init:
         require(init.wait(timeout=10) == 0)
     with child(
         server,
@@ -94,14 +119,20 @@ def exercise(server, bindir, root):
         "--origin", "http://localhost:5173",
         "--agent-dir", setup / "server",
         "--data-dir", root / "store",
+        *route_args,
     ) as api, contextlib.ExitStack() as scope:
         ready(api)
         send("ready")
         receive("pair")
-        first = pair(agent, setup / "agent", "Studio NAS", scope)
+        first = pair(agent, setup / "agent", "Studio NAS", scope, relay)
         send("first")
         receive("replace")
-        second = pair(agent, setup / "agent2", "Studio NAS 2", scope)
+        if relay:
+            # The first Agent is online without a standby route. Start the
+            # local Relay before confirming the replacement installation.
+            node = scope.enter_context(child(relay, "--local-routes", setup / "relay-routes"))
+            relay_ready(node)
+        second = pair(agent, setup / "agent2", "Studio NAS 2", scope, relay)
         retired(first, setup / "agent")
         send("second")
         receive("revoked")
@@ -123,7 +154,8 @@ if __name__ == "__main__":
         signal.signal(signal.SIGINT, stop)
         os.umask(0o077)
         with tempfile.TemporaryDirectory(prefix="dn7-web-agent-") as private:
-            exercise(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(private))
+            relay = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else None
+            exercise(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(private), relay)
     except Exception:
         # Raw transport errors may contain secrets.
         sys.exit("Agent fixture failed")

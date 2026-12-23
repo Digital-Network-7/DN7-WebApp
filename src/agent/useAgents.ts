@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiProblem } from '../api/client'
+import { ApiProblem, verifySession } from '../api/client'
 import type { Session } from '../api/models'
-import { readAgents } from './client'
-import type { Inventory } from './wire'
+import { readAgents, readStandby } from './client'
+import type { Inventory, StandbyList } from './wire'
 
 const disabled: Inventory = { enabled: false, items: [] }
 const period = 30_000
 
 export function useAgents(session: Session, signOut: (expired: boolean) => void) {
   const [snapshot, setSnapshot] = useState<Inventory>(disabled)
+  const [standby, setStandby] = useState<StandbyList>()
   const [stale, setStale] = useState(false)
   const [busy, setBusy] = useState(false)
   const [retryAt, setRetryAt] = useState(0)
@@ -21,10 +22,20 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
       const pending = new AbortController()
       active.current = pending
       setBusy(true)
+      setStandby(undefined)
       let poll = true
       try {
         const data = await readAgents(pending.signal)
         if (pending.signal.aborted) return
+        const report =
+          data.enabled && data.items.some((item) => item.online)
+            ? await readStandby(pending.signal)
+            : undefined
+        if (pending.signal.aborted) return
+        // Both lists are scoped to a cookie that can change in another tab.
+        if (data.enabled || data.items.length) await verifySession(session, pending.signal)
+        if (pending.signal.aborted) return
+        setStandby(report)
         poll = data.enabled || data.items.length > 0
         setSnapshot(data)
         setStale(false)
@@ -49,14 +60,17 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
         }
       }
     },
-    [signOut],
+    [session, signOut],
   )
 
   useEffect(() => {
     function visibility() {
       window.clearTimeout(next.current)
-      if (document.hidden) active.current?.abort()
-      else void request()
+      if (document.hidden) {
+        active.current?.abort()
+        setStandby(undefined)
+        setStale(true)
+      } else void request()
     }
     void request()
     document.addEventListener('visibilitychange', visibility)
@@ -66,5 +80,5 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
       active.current?.abort()
     }
   }, [session, request])
-  return { snapshot, stale, busy, refresh: request, retryAt, setRetryAt }
+  return { snapshot, standby, stale, busy, refresh: request, retryAt, setRetryAt }
 }

@@ -27,7 +27,13 @@ const pending = {
 }
 
 async function fixture(page: Page, initial: AgentDevice[] = [], enabled = true) {
-  const mock = { items: initial, stale: false, posts: [] as Request[], enabled }
+  const mock = {
+    routes: [] as Array<Binding & { ready: boolean }>,
+    items: initial,
+    stale: false,
+    posts: [] as Request[],
+    enabled,
+  }
   await page.route('**/api/v1/auth/me', (route) => route.fulfill({ json: data }))
   for (const resource of ['identities', 'devices']) {
     await page.route('**/api/v1/' + resource, (route) =>
@@ -38,6 +44,9 @@ async function fixture(page: Page, initial: AgentDevice[] = [], enabled = true) 
     mock.stale
       ? route.abort()
       : route.fulfill({ json: { enabled: mock.enabled, items: mock.items } }),
+  )
+  await page.route('**/api/v1/agent/routes', (route) =>
+    route.fulfill({ json: { items: mock.routes } }),
   )
   await page.route('**/api/v1/agent/**', async (route) => {
     if (route.request().method() === 'GET') return route.fallback()
@@ -214,4 +223,64 @@ test('busy cooldown survives dialog dismissal with no automatic resubmit', async
   await page.getByLabel('一次性配对码').fill('01234567')
   await expect(page.getByRole('button', { name: /秒后重试/ })).toBeDisabled()
   expect(attempts).toBe(1)
+})
+test('standby requires an exact online match and grants neither a terminal nor files', async ({
+  page,
+}) => {
+  const api = await fixture(page, [old])
+  const badge = page.locator('.agent-standby')
+  await expect(badge).toHaveText('待命状态不可用')
+  api.routes = [{ ...referenceOf(old), ready: false }]
+  await click(page, '刷新列表')
+  await expect(badge).toHaveText('未待命')
+  api.routes = [{ ...referenceOf(old), ready: true }]
+  await click(page, '刷新列表')
+  await expect(badge).toHaveText('待命已确认')
+  await page.setViewportSize({ width: 320, height: 650 })
+  const main = page.getByRole('main')
+  await expect(badge).toBeVisible()
+  await expect(main.getByRole('button', { name: /连接|文件/ })).toHaveCount(0)
+  expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await accessible(page)
+  await page.setViewportSize({ width: 1280, height: 830 })
+  api.routes = [{ ...next, ready: true }]
+  await click(page, '刷新列表')
+  await expect(badge).toHaveText('待命状态不可用')
+  await expect(button(page, '撤销绑定')).toBeEnabled()
+  api.routes = [{ ...referenceOf(old), ready: true }]
+  await click(page, '刷新列表')
+  await expect(badge).toHaveText('待命已确认')
+  await page.route('**/agent/routes', (r) => r.abort(), { times: 1 })
+  await click(page, '刷新列表')
+  await expect(badge).toHaveText('待命状态不可用')
+  await expect(main.locator('.presence')).toHaveText('在线')
+  await expect(button(page, '撤销绑定')).toBeEnabled()
+  await click(page, '刷新列表')
+  await expect(badge).toHaveText('待命已确认')
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(badge).toHaveText('待命状态不可用')
+  await expect(main.locator('.presence')).toHaveText('状态未知')
+  api.items = [{ ...old, online: false, metrics: undefined }]
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(main.locator('.presence')).toHaveText('离线')
+  await expect(badge).toHaveText('待命状态不可用')
+})
+test('an account change during a standby read removes all previous bindings', async ({ page }) => {
+  const api = await fixture(page, [old])
+  api.routes = [{ ...referenceOf(old), ready: true }]
+  await click(page, '刷新列表')
+  await expect(page.locator('.agent-standby')).toHaveText('待命已确认')
+  await page.route('**/agent/routes', (r) =>
+    r.fulfill({ status: 401, json: { error: { code: 'unauthorized' } } }),
+  )
+  await click(page, '刷新列表')
+  await expect(page.getByRole('heading', { name: '登录 DN7' })).toBeVisible()
+  await expect(page.locator('.agent-standby')).toHaveCount(0)
+  await expect(page.getByText('Studio NAS')).toHaveCount(0)
 })

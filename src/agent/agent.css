@@ -308,3 +308,21 @@
     font-size: 12px;
   }
 }
+.agent-state,
+.agent-standby {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  color: var(--sub);
+  font-size: 13px;
+}
+.agent-state {
+  padding: 0 0 14px;
+}
+.agent-standby {
+  gap: 6px;
+}
+.agent-standby.ready {
+  color: var(--green);
+}

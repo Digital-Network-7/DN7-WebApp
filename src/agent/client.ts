@@ -10,6 +10,7 @@ import {
   devices,
   ownerReply,
   ownerRequest,
+  standbyList,
   referenceOf,
 } from './wire'
 
@@ -71,6 +72,19 @@ export async function readAgents(signal: AbortSignal): Promise<Inventory> {
   if (!response.ok) reject(response, content)
   ensure(response.status === 200)
   return decodeList(content, devices)
+}
+
+// Standby is optional. Never let its absence or failure hide a revocable binding.
+export async function readStandby(signal: AbortSignal) {
+  try {
+    const stop = AbortSignal.any([signal, AbortSignal.timeout(4000)])
+    const { response, content } = await request('routes', undefined, undefined, stop)
+    if (response.status !== 200) return undefined
+    return decodeList(content, standbyList)
+  } catch (error) {
+    if (error instanceof ApiProblem && error.isExpired) throw error
+    return undefined
+  }
 }
 
 export class Owner {

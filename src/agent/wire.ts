@@ -131,6 +131,20 @@ export const devices = z
       new Set(items.map((item) => item.agent_id)).size === items.length
     )
   })
+export const standbyList = z
+  .strictObject({
+    items: z.array(z.strictObject({ ...reference, ready: z.boolean() })).max(128),
+  })
+  .refine(
+    ({ items }) =>
+      new Set(items.map((row) => row.device_id)).size === items.length &&
+      new Set(items.map((row) => row.agent_id)).size === items.length,
+  )
+export type StandbyList = z.infer<typeof standbyList>
+export function standbyStatus(item: AgentDevice, report?: StandbyList) {
+  if (!item.online) return undefined
+  return report?.items.find((row) => sameDevice(row, item))?.ready
+}
 export type AgentDevice = z.infer<typeof device>
 export type Inventory = z.infer<typeof devices>
 export type Metrics = z.infer<typeof metrics>
