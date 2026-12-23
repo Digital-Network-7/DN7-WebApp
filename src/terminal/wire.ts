@@ -1,61 +1,21 @@
 import { z } from 'zod'
 import tr46 from 'tr46'
 
-export const MESSAGE_BYTES = 16 * 1024
+import {
+  ProtocolFault,
+  ensure,
+  decimal,
+  timestamp,
+  scalar,
+  encoder,
+  uuid,
+  MESSAGE_BYTES,
+} from '../api/wire'
+export { ProtocolFault, decode, uuid, MESSAGE_BYTES, U64_MAX } from '../api/wire'
+
 export const FRAME_BYTES = 32 * 1024
 export const INPUT_BYTES = 64 * 1024
 export const OUTPUT_BYTES = 256 * 1024
-export const U64_MAX = (1n << 64n) - 1n
-const encoder = new TextEncoder()
-
-export class ProtocolFault extends Error {
-  constructor() {
-    super('Invalid DN7 V1 message')
-  }
-}
-function ensure(condition: unknown): asserts condition {
-  if (!condition) throw new ProtocolFault()
-}
-
-const scalar = (value: string) => !/[\uD800-\uDFFF]/u.test(value)
-// Keep original member and number spellings until the strict schema has run.
-// The V1 objects never contain arrays, null or negative/fractional numbers.
-export function decode<T>(wire: string, schema: z.ZodType<T>): T {
-  ensure(wire.length <= MESSAGE_BYTES && encoder.encode(wire).length <= MESSAGE_BYTES)
-  try {
-    let members = 0
-    const result: unknown = JSON.parse(wire, (key: string, v: unknown) => {
-      ensure(scalar(key) && v !== null && !Array.isArray(v))
-      if (typeof v === 'string') ensure(scalar(v))
-      if (typeof v === 'object') members += Object.keys(v).length
-      return v
-    })
-    const skeleton = wire.replace(/"(?:[^"\\]|\\.)*"/g, '""')
-    ensure(!/[.+-]|\de/i.test(skeleton))
-    ensure((skeleton.match(/""\s*:/g)?.length ?? 0) === members)
-    const parsed = schema.safeParse(result)
-    ensure(parsed.success)
-    return parsed.data
-  } catch {
-    throw new ProtocolFault()
-  }
-}
-
-export const uuid = z
-  .string()
-  .regex(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/)
-const decimal = z
-  .string()
-  .regex(/^(0|[1-9]\d{0,19})$/)
-  .refine((value) => value.length <= 20 && /^\d+$/.test(value) && BigInt(value) <= U64_MAX)
-const timestamp = z
-  .string()
-  .refine(
-    (value) =>
-      value.length === 24 &&
-      Number.isFinite(Date.parse(value)) &&
-      new Date(value).toISOString() === value,
-  )
 const ticket = z
   .string()
   .min(1)

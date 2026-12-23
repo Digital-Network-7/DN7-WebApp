@@ -1,0 +1,227 @@
+{
+  "commit": "b3310a670f03ea0d3e3880190c32f097838a3177526867d751cb9a85af41bfd3",
+  "cases": [
+    {
+      "kind": "invalid",
+      "section": "metrics",
+      "name": "control-request.array-memory.json",
+      "raw": "{\"v\":1,\"type\":\"agent.heartbeat\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000028\",\"payload\":{\"control\":{\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"boot_id\":\"7bb9f7c1-6032-4947-9ed7-000000000013\",\"control_id\":\"7bb9f7c1-6032-4947-9ed7-000000000014\"},\"seq\":\"2\",\"metrics\":{\"elapsed_ms\":1250,\"cpu_busy_bp\":625,\"memory\":[\"8589934592\",\"4194304000\"],\"root_filesystem\":{\"total_bytes\":\"409600000000\",\"used_bytes\":\"286720000000\",\"available_bytes\":\"110592000000\"},\"network\":{\"received_bytes\":\"18446744073709551615\",\"sent_bytes\":\"0\",\"receive_bps\":\"704\",\"send_bps\":\"1344\"}}}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "metrics",
+      "name": "control-request.cpu-null.json",
+      "raw": "{\"v\":1,\"type\":\"agent.heartbeat\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000028\",\"payload\":{\"control\":{\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"boot_id\":\"7bb9f7c1-6032-4947-9ed7-000000000013\",\"control_id\":\"7bb9f7c1-6032-4947-9ed7-000000000014\"},\"seq\":\"2\",\"metrics\":{\"elapsed_ms\":1250,\"cpu_busy_bp\":null,\"memory\":{\"total_bytes\":\"8589934592\",\"available_bytes\":\"4194304000\"},\"root_filesystem\":{\"total_bytes\":\"409600000000\",\"used_bytes\":\"286720000000\",\"available_bytes\":\"110592000000\"},\"network\":{\"received_bytes\":\"18446744073709551615\",\"sent_bytes\":\"0\",\"receive_bps\":\"704\",\"send_bps\":\"1344\"}}}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "metrics",
+      "name": "control-request.cpu-over-limit.json",
+      "raw": "{\"v\":1,\"type\":\"agent.heartbeat\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000028\",\"payload\":{\"control\":{\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"boot_id\":\"7bb9f7c1-6032-4947-9ed7-000000000013\",\"control_id\":\"7bb9f7c1-6032-4947-9ed7-000000000014\"},\"seq\":\"2\",\"metrics\":{\"elapsed_ms\":1250,\"cpu_busy_bp\":10001,\"memory\":{\"total_bytes\":\"8589934592\",\"available_bytes\":\"4194304000\"},\"root_filesystem\":{\"total_bytes\":\"409600000000\",\"used_bytes\":\"286720000000\",\"available_bytes\":\"110592000000\"},\"network\":{\"received_bytes\":\"18446744073709551615\",\"sent_bytes\":\"0\",\"receive_bps\":\"704\",\"send_bps\":\"1344\"}}}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "metrics",
+      "name": "control-request.memory-available.json",
+      "raw": "{\"v\":1,\"type\":\"agent.heartbeat\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000028\",\"payload\":{\"control\":{\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"boot_id\":\"7bb9f7c1-6032-4947-9ed7-000000000013\",\"control_id\":\"7bb9f7c1-6032-4947-9ed7-000000000014\"},\"seq\":\"2\",\"metrics\":{\"elapsed_ms\":1250,\"cpu_busy_bp\":625,\"memory\":{\"total_bytes\":\"8589934592\",\"available_bytes\":\"8589934593\"},\"root_filesystem\":{\"total_bytes\":\"409600000000\",\"used_bytes\":\"286720000000\",\"available_bytes\":\"110592000000\"},\"network\":{\"received_bytes\":\"18446744073709551615\",\"sent_bytes\":\"0\",\"receive_bps\":\"704\",\"send_bps\":\"1344\"}}}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "metrics",
+      "name": "control-request.memory-zero.json",
+      "raw": "{\"v\":1,\"type\":\"agent.heartbeat\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000028\",\"payload\":{\"control\":{\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"boot_id\":\"7bb9f7c1-6032-4947-9ed7-000000000013\",\"control_id\":\"7bb9f7c1-6032-4947-9ed7-000000000014\"},\"seq\":\"2\",\"metrics\":{\"elapsed_ms\":1250,\"cpu_busy_bp\":625,\"memory\":{\"total_bytes\":\"0\",\"available_bytes\":\"4194304000\"},\"root_filesystem\":{\"total_bytes\":\"409600000000\",\"used_bytes\":\"286720000000\",\"available_bytes\":\"110592000000\"},\"network\":{\"received_bytes\":\"18446744073709551615\",\"sent_bytes\":\"0\",\"receive_bps\":\"704\",\"send_bps\":\"1344\"}}}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "metrics",
+      "name": "control-request.network-address.json",
+      "raw": "{\"v\":1,\"type\":\"agent.heartbeat\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000028\",\"payload\":{\"control\":{\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"boot_id\":\"7bb9f7c1-6032-4947-9ed7-000000000013\",\"control_id\":\"7bb9f7c1-6032-4947-9ed7-000000000014\"},\"seq\":\"2\",\"metrics\":{\"elapsed_ms\":1250,\"cpu_busy_bp\":625,\"memory\":{\"total_bytes\":\"8589934592\",\"available_bytes\":\"4194304000\"},\"root_filesystem\":{\"total_bytes\":\"409600000000\",\"used_bytes\":\"286720000000\",\"available_bytes\":\"110592000000\"},\"network\":{\"received_bytes\":\"18446744073709551615\",\"sent_bytes\":\"0\",\"receive_bps\":\"704\",\"send_bps\":\"1344\",\"address\":\"test-only\"}}}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "metrics",
+      "name": "control-request.network-null.json",
+      "raw": "{\"v\":1,\"type\":\"agent.heartbeat\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000028\",\"payload\":{\"control\":{\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"boot_id\":\"7bb9f7c1-6032-4947-9ed7-000000000013\",\"control_id\":\"7bb9f7c1-6032-4947-9ed7-000000000014\"},\"seq\":\"2\",\"metrics\":{\"elapsed_ms\":1250,\"cpu_busy_bp\":625,\"memory\":{\"total_bytes\":\"8589934592\",\"available_bytes\":\"4194304000\"},\"root_filesystem\":{\"total_bytes\":\"409600000000\",\"used_bytes\":\"286720000000\",\"available_bytes\":\"110592000000\"},\"network\":{\"received_bytes\":\"18446744073709551615\",\"sent_bytes\":\"0\",\"receive_bps\":\"704\",\"send_bps\":null}}}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "metrics",
+      "name": "control-request.network-rate.json",
+      "raw": "{\"v\":1,\"type\":\"agent.heartbeat\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000028\",\"payload\":{\"control\":{\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"boot_id\":\"7bb9f7c1-6032-4947-9ed7-000000000013\",\"control_id\":\"7bb9f7c1-6032-4947-9ed7-000000000014\"},\"seq\":\"2\",\"metrics\":{\"elapsed_ms\":1250,\"cpu_busy_bp\":625,\"memory\":{\"total_bytes\":\"8589934592\",\"available_bytes\":\"4194304000\"},\"root_filesystem\":{\"total_bytes\":\"409600000000\",\"used_bytes\":\"286720000000\",\"available_bytes\":\"110592000000\"},\"network\":{\"received_bytes\":\"18446744073709551615\",\"sent_bytes\":\"0\",\"receive_bps\":100,\"send_bps\":\"1344\"}}}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "metrics",
+      "name": "control-request.null-metrics.json",
+      "raw": "{\"v\":1,\"type\":\"agent.heartbeat\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000027\",\"payload\":{\"control\":{\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"boot_id\":\"7bb9f7c1-6032-4947-9ed7-000000000013\",\"control_id\":\"7bb9f7c1-6032-4947-9ed7-000000000014\"},\"seq\":\"1\",\"metrics\":null}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "metrics",
+      "name": "control-request.root-capacity.json",
+      "raw": "{\"v\":1,\"type\":\"agent.heartbeat\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000028\",\"payload\":{\"control\":{\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"boot_id\":\"7bb9f7c1-6032-4947-9ed7-000000000013\",\"control_id\":\"7bb9f7c1-6032-4947-9ed7-000000000014\"},\"seq\":\"2\",\"metrics\":{\"elapsed_ms\":1250,\"cpu_busy_bp\":625,\"memory\":{\"total_bytes\":\"8589934592\",\"available_bytes\":\"4194304000\"},\"root_filesystem\":{\"total_bytes\":\"409600000000\",\"used_bytes\":\"286720000000\",\"available_bytes\":\"122880000001\"},\"network\":{\"received_bytes\":\"18446744073709551615\",\"sent_bytes\":\"0\",\"receive_bps\":\"704\",\"send_bps\":\"1344\"}}}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "metrics",
+      "name": "control-request.root-overflow.json",
+      "raw": "{\"v\":1,\"type\":\"agent.heartbeat\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000028\",\"payload\":{\"control\":{\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"boot_id\":\"7bb9f7c1-6032-4947-9ed7-000000000013\",\"control_id\":\"7bb9f7c1-6032-4947-9ed7-000000000014\"},\"seq\":\"2\",\"metrics\":{\"elapsed_ms\":1250,\"cpu_busy_bp\":625,\"memory\":{\"total_bytes\":\"8589934592\",\"available_bytes\":\"4194304000\"},\"root_filesystem\":{\"total_bytes\":\"409600000000\",\"used_bytes\":\"18446744073709551615\",\"available_bytes\":\"110592000000\"},\"network\":{\"received_bytes\":\"18446744073709551615\",\"sent_bytes\":\"0\",\"receive_bps\":\"704\",\"send_bps\":\"1344\"}}}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-reply",
+      "name": "owner-reply.challenge-equals-pairing.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.previewed\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000022\",\"payload\":{\"pairing_id\":\"7bb9f7c1-6032-4947-9ed7-000000000015\",\"preview_id\":\"7bb9f7c1-6032-4947-9ed7-000000000015\",\"device_name\":\"书房 NAS 2\",\"expires_at\":\"2027-04-12T12:22:00.000Z\"}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-reply",
+      "name": "owner-reply.credential-leak.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.confirmed\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000024\",\"payload\":{\"pairing_id\":\"7bb9f7c1-6032-4947-9ed7-000000000015\",\"binding\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\"},\"credential\":\"test-only\"}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-reply",
+      "name": "owner-reply.invalid-code.json",
+      "raw": "{\"v\":1,\"type\":\"owner.error\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000024\",\"payload\":{\"code\":\"unexpected\"}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-reply",
+      "name": "owner-reply.unexpected-delay.json",
+      "raw": "{\"v\":1,\"type\":\"owner.error\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000024\",\"payload\":{\"code\":\"denied\",\"retry_after_ms\":100}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.array-envelope.json",
+      "raw": "{\"v\":1,\"type\":\"agent.revoke\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000025\",\"payload\":[\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"7bb9f7c1-6032-4947-9ed7-000000000011\"]}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.code-length.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.preview\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000022\",\"payload\":{\"code\":\"000000000\"}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.confirm-number.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.confirm\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000024\",\"payload\":{\"pairing_id\":\"7bb9f7c1-6032-4947-9ed7-000000000015\",\"preview_id\":\"7bb9f7c1-6032-4947-9ed7-000000000016\",\"confirm\":1}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.duplicate-id.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.confirm\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000024\",\"payload\":{\"pairing_id\":\"7bb9f7c1-6032-4947-9ed7-000000000015\",\"preview_id\":\"7bb9f7c1-6032-4947-9ed7-000000000016\",\"confirm\":false,\"confirm\":true}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.false-confirm.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.confirm\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000024\",\"payload\":{\"pairing_id\":\"7bb9f7c1-6032-4947-9ed7-000000000015\",\"preview_id\":\"7bb9f7c1-6032-4947-9ed7-000000000016\",\"confirm\":false}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.missing-confirm.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.confirm\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000024\",\"payload\":{\"pairing_id\":\"7bb9f7c1-6032-4947-9ed7-000000000015\",\"preview_id\":\"7bb9f7c1-6032-4947-9ed7-000000000016\"}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.missing-id.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.confirm\",\"payload\":{\"pairing_id\":\"7bb9f7c1-6032-4947-9ed7-000000000015\",\"preview_id\":\"7bb9f7c1-6032-4947-9ed7-000000000016\",\"confirm\":true}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.missing-proof.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.confirm\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000024\",\"payload\":{\"pairing_id\":\"7bb9f7c1-6032-4947-9ed7-000000000015\",\"confirm\":true}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.owner-substitution.json",
+      "raw": "{\"v\":1,\"type\":\"agent.revoke\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000025\",\"payload\":{\"device_id\":\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"agent_id\":\"7bb9f7c1-6032-4947-9ed7-000000000011\",\"owner_id\":\"7bb9f7c1-6032-4947-9ed7-000000000099\"}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.replacement-array.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.preview\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000023\",\"payload\":{\"code\":\"03549176\",\"replace\":[\"7bb9f7c1-6032-4947-9ed7-000000000010\",\"7bb9f7c1-6032-4947-9ed7-000000000012\"]}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.replacement-null.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.preview\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000023\",\"payload\":{\"code\":\"03549176\",\"replace\":null}}\n"
+    },
+    {
+      "kind": "invalid",
+      "section": "owner-request",
+      "name": "owner-request.short-code-confirm.json",
+      "raw": "{\"v\":1,\"type\":\"pairing.confirm\",\"request_id\":\"7bb9f7c1-6032-4947-9ed7-000000000024\",\"payload\":{\"pairing_id\":\"7bb9f7c1-6032-4947-9ed7-000000000015\",\"preview_id\":\"7bb9f7c1-6032-4947-9ed7-000000000016\",\"confirm\":true,\"code\":\"03549176\"}}\n"
+    },
+    {
+      "kind": "valid",
+      "section": "metrics",
+      "name": "control-request.metrics.json",
+      "raw": "{\n  \"v\": 1,\n  \"type\": \"agent.heartbeat\",\n  \"request_id\": \"7bb9f7c1-6032-4947-9ed7-000000000028\",\n  \"payload\": {\n    \"control\": {\n      \"binding\": {\n        \"device_id\": \"7bb9f7c1-6032-4947-9ed7-000000000010\",\n        \"agent_id\": \"7bb9f7c1-6032-4947-9ed7-000000000011\"\n      },\n      \"boot_id\": \"7bb9f7c1-6032-4947-9ed7-000000000013\",\n      \"control_id\": \"7bb9f7c1-6032-4947-9ed7-000000000014\"\n    },\n    \"seq\": \"2\",\n    \"metrics\": {\n      \"elapsed_ms\": 1250,\n      \"cpu_busy_bp\": 625,\n      \"memory\": {\n        \"total_bytes\": \"8589934592\",\n        \"available_bytes\": \"4194304000\"\n      },\n      \"root_filesystem\": {\n        \"total_bytes\": \"409600000000\",\n        \"used_bytes\": \"286720000000\",\n        \"available_bytes\": \"110592000000\"\n      },\n      \"network\": {\n        \"received_bytes\": \"18446744073709551615\",\n        \"sent_bytes\": \"0\",\n        \"receive_bps\": \"704\",\n        \"send_bps\": \"1344\"\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "kind": "valid",
+      "section": "owner-reply",
+      "name": "owner-reply.confirmed.json",
+      "raw": "{\n  \"v\": 1,\n  \"type\": \"pairing.confirmed\",\n  \"request_id\": \"7bb9f7c1-6032-4947-9ed7-000000000024\",\n  \"payload\": {\n    \"pairing_id\": \"7bb9f7c1-6032-4947-9ed7-000000000015\",\n    \"binding\": {\n      \"device_id\": \"7bb9f7c1-6032-4947-9ed7-000000000010\",\n      \"agent_id\": \"7bb9f7c1-6032-4947-9ed7-000000000011\"\n    }\n  }\n}\n"
+    },
+    {
+      "kind": "valid",
+      "section": "owner-reply",
+      "name": "owner-reply.error.json",
+      "raw": "{\n  \"v\": 1,\n  \"type\": \"owner.error\",\n  \"request_id\": \"7bb9f7c1-6032-4947-9ed7-000000000024\",\n  \"payload\": {\n    \"code\": \"denied\"\n  }\n}\n"
+    },
+    {
+      "kind": "valid",
+      "section": "owner-reply",
+      "name": "owner-reply.previewed.json",
+      "raw": "{\n  \"v\": 1,\n  \"type\": \"pairing.previewed\",\n  \"request_id\": \"7bb9f7c1-6032-4947-9ed7-000000000022\",\n  \"payload\": {\n    \"pairing_id\": \"7bb9f7c1-6032-4947-9ed7-000000000015\",\n    \"preview_id\": \"7bb9f7c1-6032-4947-9ed7-000000000016\",\n    \"device_name\": \"书房 NAS 2\",\n    \"expires_at\": \"2027-04-12T12:22:00.000Z\"\n  }\n}\n"
+    },
+    {
+      "kind": "valid",
+      "section": "owner-reply",
+      "name": "owner-reply.replacement.json",
+      "raw": "{\n  \"v\": 1,\n  \"type\": \"pairing.previewed\",\n  \"request_id\": \"7bb9f7c1-6032-4947-9ed7-000000000023\",\n  \"payload\": {\n    \"pairing_id\": \"7bb9f7c1-6032-4947-9ed7-000000000015\",\n    \"preview_id\": \"7bb9f7c1-6032-4947-9ed7-000000000017\",\n    \"device_name\": \"书房 NAS 2\",\n    \"expires_at\": \"2027-04-12T12:22:00.000Z\",\n    \"replace\": {\n      \"device_id\": \"7bb9f7c1-6032-4947-9ed7-000000000010\",\n      \"agent_id\": \"7bb9f7c1-6032-4947-9ed7-000000000012\"\n    }\n  }\n}\n"
+    },
+    {
+      "kind": "valid",
+      "section": "owner-reply",
+      "name": "owner-reply.revoked.json",
+      "raw": "{\n  \"v\": 1,\n  \"type\": \"agent.revoke_confirmed\",\n  \"request_id\": \"7bb9f7c1-6032-4947-9ed7-000000000025\",\n  \"payload\": {\n    \"device_id\": \"7bb9f7c1-6032-4947-9ed7-000000000010\",\n    \"agent_id\": \"7bb9f7c1-6032-4947-9ed7-000000000011\"\n  }\n}\n"
+    },
+    {
+      "kind": "valid",
+      "section": "owner-request",
+      "name": "owner-request.confirm.json",
+      "raw": "{\n  \"v\": 1,\n  \"type\": \"pairing.confirm\",\n  \"request_id\": \"7bb9f7c1-6032-4947-9ed7-000000000024\",\n  \"payload\": {\n    \"pairing_id\": \"7bb9f7c1-6032-4947-9ed7-000000000015\",\n    \"preview_id\": \"7bb9f7c1-6032-4947-9ed7-000000000016\",\n    \"confirm\": true\n  }\n}\n"
+    },
+    {
+      "kind": "valid",
+      "section": "owner-request",
+      "name": "owner-request.preview.json",
+      "raw": "{\n  \"v\": 1,\n  \"type\": \"pairing.preview\",\n  \"request_id\": \"7bb9f7c1-6032-4947-9ed7-000000000022\",\n  \"payload\": {\n    \"code\": \"03549176\"\n  }\n}\n"
+    },
+    {
+      "kind": "valid",
+      "section": "owner-request",
+      "name": "owner-request.replace.json",
+      "raw": "{\n  \"v\": 1,\n  \"type\": \"pairing.preview\",\n  \"request_id\": \"7bb9f7c1-6032-4947-9ed7-000000000023\",\n  \"payload\": {\n    \"code\": \"03549176\",\n    \"replace\": {\n      \"device_id\": \"7bb9f7c1-6032-4947-9ed7-000000000010\",\n      \"agent_id\": \"7bb9f7c1-6032-4947-9ed7-000000000012\"\n    }\n  }\n}\n"
+    },
+    {
+      "kind": "valid",
+      "section": "owner-request",
+      "name": "owner-request.revoke.json",
+      "raw": "{\n  \"v\": 1,\n  \"type\": \"agent.revoke\",\n  \"request_id\": \"7bb9f7c1-6032-4947-9ed7-000000000025\",\n  \"payload\": {\n    \"device_id\": \"7bb9f7c1-6032-4947-9ed7-000000000010\",\n    \"agent_id\": \"7bb9f7c1-6032-4947-9ed7-000000000011\"\n  }\n}\n"
+    }
+  ]
+}

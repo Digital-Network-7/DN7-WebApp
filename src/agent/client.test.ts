@@ -1,0 +1,166 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import fixtures from '../../tests/agent-v1.json'
+import { decode, decodeList, ProtocolFault, LIST_BYTES } from '../api/wire'
+import { ownerRequest, ownerReply, devices, metrics, referenceOf, type Preview } from './wire'
+import { Owner, readAgents } from './client'
+
+describe('Core Agent V1 owner and telemetry conformance', () => {
+  for (const { name, kind, raw, section } of fixtures.cases) {
+    it(kind + ' ' + name, () => {
+      const validate = () =>
+        section === 'owner-request'
+          ? decode(raw, ownerRequest)
+          : section === 'owner-reply'
+            ? decode(raw, ownerReply)
+            : decode(JSON.stringify(JSON.parse(raw).payload.metrics), metrics)
+      if (kind === 'valid') expect(validate).not.toThrow()
+      else expect(validate).toThrow(ProtocolFault)
+    })
+  }
+})
+const sample = (name: string) =>
+  JSON.parse(fixtures.cases.find((c) => c.name === name)!.raw).payload
+const expected = sample('owner-reply.replacement.json') as Preview
+const preview = { ...expected, expires_at: '2099-01-01T12:00:00.000Z' }
+const prior = preview.replace!
+const current = { ...prior, agent_id: crypto.randomUUID() }
+const available = {
+  ...current,
+  online: true,
+  device_name: 'Studio',
+  metrics: sample('control-request.metrics.json').metrics,
+}
+const http = vi.fn<typeof fetch>()
+const owner = new Owner('csrf-test')
+function reply(type: string, payload: unknown, status = 200) {
+  http.mockImplementationOnce(async (_, init) => {
+    const { request_id } = JSON.parse(String(init?.body))
+    return Response.json({ v: 1, type, request_id, payload }, { status })
+  })
+}
+beforeEach(() => vi.stubGlobal('fetch', http))
+afterEach(() => {
+  http.mockReset()
+  vi.unstubAllGlobals()
+})
+
+describe('Agent owner operations', () => {
+  it('separates lookup, confirmation and revocation with a unique correlation per step', async () => {
+    reply('pairing.previewed', preview)
+    reply('pairing.confirmed', { pairing_id: preview.pairing_id, binding: current })
+    reply('agent.revoke_confirmed', current)
+    const grant = await owner.preview('03456789', prior)
+    const result = await owner.confirm(grant)
+    await owner.revoke(available)
+    expect(result).toEqual(current)
+    const messages = http.mock.calls.map(([url, init], i) => {
+      expect(url).toBe('/api/v1/agent/' + ['pairing/preview', 'pairing/confirm', 'revoke'][i])
+      expect(init).toMatchObject({
+        method: 'POST',
+        credentials: 'same-origin',
+        mode: 'same-origin',
+        redirect: 'error',
+        cache: 'no-store',
+        referrerPolicy: 'strict-origin',
+      })
+      expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe('csrf-test')
+      return JSON.parse(String(init?.body))
+    })
+    expect(new Set(messages.map((item) => item.request_id)).size).toBe(3)
+    expect(messages.map((item) => item.payload)).toEqual([
+      { code: '03456789', replace: prior },
+      { pairing_id: grant.pairing_id, preview_id: grant.preview_id, confirm: true },
+      current,
+    ])
+  })
+  it('does not send invalid codes or expired challenges', async () => {
+    await expect(owner.preview('12345')).rejects.toThrow(ProtocolFault)
+    await expect(
+      owner.confirm({ ...preview, expires_at: '2000-01-01T12:00:00.000Z' }),
+    ).rejects.toThrow(ProtocolFault)
+    expect(http).not.toHaveBeenCalled()
+  })
+  it('rejects unexpected, missing, stale and substituted references', async () => {
+    reply('pairing.previewed', preview)
+    await expect(owner.preview('01234567')).rejects.toThrow(ProtocolFault)
+    reply('pairing.previewed', { ...preview, replace: undefined })
+    await expect(owner.preview('01234567', prior)).rejects.toThrow(ProtocolFault)
+    reply('pairing.previewed', { ...preview, replace: current })
+    await expect(owner.preview('01234567', prior)).rejects.toThrow(ProtocolFault)
+    reply('pairing.confirmed', { pairing_id: crypto.randomUUID(), binding: current })
+    await expect(owner.confirm(preview)).rejects.toThrow(ProtocolFault)
+    reply('pairing.confirmed', { pairing_id: preview.pairing_id, binding: prior })
+    await expect(owner.confirm(preview)).rejects.toThrow(ProtocolFault)
+    reply('pairing.confirmed', {
+      pairing_id: preview.pairing_id,
+      binding: { ...current, device_id: crypto.randomUUID() },
+    })
+    await expect(owner.confirm(preview)).rejects.toThrow(ProtocolFault)
+    reply('agent.revoke_confirmed', current)
+    await expect(owner.revoke(prior)).rejects.toThrow(ProtocolFault)
+  })
+  it('does not accept a different request, reply type, or server-side error as success', async () => {
+    http.mockResolvedValueOnce(
+      Response.json({
+        v: 1,
+        type: 'pairing.previewed',
+        request_id: crypto.randomUUID(),
+        payload: preview,
+      }),
+    )
+    await expect(owner.preview('00000000', prior)).rejects.toThrow(ProtocolFault)
+    reply('agent.revoke_confirmed', current)
+    await expect(owner.preview('00000000')).rejects.toThrow(ProtocolFault)
+    reply('owner.error', { code: 'denied' })
+    await expect(owner.preview('00000000')).rejects.toThrow(ProtocolFault)
+  })
+  it('preserves busy backoff and never retries uncertain confirmation', async () => {
+    reply('owner.error', { code: 'busy', retry_after_ms: 3456 }, 429)
+    await expect(owner.preview('00000000')).rejects.toMatchObject({
+      code: 'agent_busy',
+      delay: 3456,
+    })
+    http.mockRejectedValueOnce(new Error('transport error'))
+    await expect(owner.confirm(preview)).rejects.toMatchObject({ code: 'network' })
+    expect(http).toHaveBeenCalledTimes(2)
+  })
+  it('preserves the distinction between an expired login and an owner rejection', async () => {
+    reply('owner.error', { code: 'denied' }, 403)
+    await expect(owner.revoke(current)).rejects.toMatchObject({
+      isExpired: false,
+      code: 'agent_denied',
+    })
+    http.mockResolvedValueOnce(Response.json({ error: { code: 'csrf_invalid' } }, { status: 403 }))
+    await expect(owner.revoke(current)).rejects.toMatchObject({ isExpired: true })
+  })
+})
+
+describe('Agent status snapshots', () => {
+  const valid = { enabled: true, items: [available] }
+  it('retains exact u64 counters and rejects malformed or duplicate rows', () => {
+    expect(decodeList(JSON.stringify(valid), devices)).toEqual(valid)
+    const list =
+      (items: unknown[], enabled = true) =>
+      () =>
+        decodeList(JSON.stringify({ enabled, items }), devices)
+    expect(list([available, available])).toThrow(ProtocolFault)
+    expect(list([{ ...available, online: false }])).toThrow(ProtocolFault)
+    expect(list([available], false)).toThrow(ProtocolFault)
+    expect(list([{ ...current, device_name: 'Studio', online: false }], false)).not.toThrow()
+    expect(list([{ ...available, credential: 'x' }])).toThrow(ProtocolFault)
+    expect(list([{ ...available, device_name: '\u202econtrol' }])).toThrow(ProtocolFault)
+    expect(() => decodeList('{"enabled":true,"enabled":false,"items":[]}', devices)).toThrow(
+      ProtocolFault,
+    )
+    expect(referenceOf(available)).toEqual(current)
+  })
+  it('rejects invalid list type and oversized responses', async () => {
+    http.mockResolvedValueOnce(Response.json(valid))
+    const signal = new AbortController().signal
+    await expect(readAgents(signal)).resolves.toEqual(valid)
+    http.mockResolvedValueOnce(new Response(JSON.stringify(valid)))
+    await expect(readAgents(signal)).rejects.toThrow(ProtocolFault)
+    http.mockResolvedValueOnce(Response.json('x'.repeat(LIST_BYTES)))
+    await expect(readAgents(signal)).rejects.toThrow(ProtocolFault)
+  })
+})

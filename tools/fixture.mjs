@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
-import { chromium } from '@playwright/test'
+import { chromium, firefox } from '@playwright/test'
 
 // Each suite starts a fresh private loopback fixture. Only the Python owner
 // removes its SSH keys and credentials, after waiting for the child processes.
@@ -36,9 +36,10 @@ export async function withFixture({ script, bin, args, prefix }, run) {
 }
 
 export async function withBrowser(pins, run) {
-  const browser = await chromium.launch({
+  const engine = !pins.length && process.env.DN7_BROWSER === 'firefox' ? firefox : chromium
+  const browser = await engine.launch({
     channel: process.env.DN7_BROWSER === 'chrome' ? 'chrome' : undefined,
-    args: ['--ignore-certificate-errors-spki-list=' + pins.join(',')],
+    args: pins.length ? ['--ignore-certificate-errors-spki-list=' + pins.join(',')] : [],
   })
   try {
     const context = await browser.newContext({

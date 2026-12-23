@@ -24,7 +24,7 @@ Open [localhost:5173](http://localhost:5173) in a current browser. Keep the host
 3. In **Devices**, add a hostname or bare IP, select the identity, and set the group and tags. Use ⌘K or Ctrl+K to search. An IPv6 host is stored without brackets.
 4. Follow the identity link to see all devices that reference it. Unlink an identity before deleting it.
 
-Identity profiles contain metadata only. Never paste a real SSH password or private key into a field. SSH becomes available for explicitly provisioned sessions. SFTP, Agent pairing, and telemetry require additional integrations.
+Identity profiles contain metadata only. Never paste a real SSH password or private key into a field. SSH becomes available for explicitly provisioned sessions. SFTP and SSH over an Agent tunnel require additional integrations.
 
 ## SSH terminal
 
@@ -33,6 +33,14 @@ To enable the connection button, set `VITE_DN7_RELAY_ALLOWLIST` at build time to
 Each new tab requests a distinct grant. Only after the assigned Relay acknowledges the request, session, terminal size, and output window does [xterm.js](https://xtermjs.org/) accept keyboard input. Resizes are sent in character cells. Output is acknowledged after rendering, in raw bytes. Disconnected tabs never resend input. The browser keeps terminal contents and tickets only in memory.
 
 The local [V1 fixtures](tests/contract-v1.json) preserve the original JSON text, including malformed examples. Run `npm run sync:core -- ../DN7-Core` to regenerate them from the exact commit verified by the [sync script](scripts/sync-core.mjs).
+
+## Pair an Agent
+
+With [DN7 Agent](https://github.com/Digital-Network-7/DN7-Agent/tree/main/tools/local) and Server enrollment enabled, select **Add device → Agent device**. Start pairing on the target device and enter its eight-digit code in the browser. Compare the full pairing ID and device name on both screens. Check the acknowledgment only when they match. Confirmation uses a separate, expiring challenge. Closing the dialog discards it.
+
+Select the device in the same tree as your SSH hosts. A visible workbench refreshes the Agent list approximately every 30 seconds. When the Agent reports Linux measurements, the device panel shows CPU load, memory, root filesystem usage, and network bit rates. Missing metrics stay unavailable. A failed refresh clears the live indicators. Pairing does not grant terminal access.
+
+**Replace** identifies the exact installation that will be revoked. The replacement keeps the device ID and receives a new Agent ID. **Revoke binding** remains available for existing offline devices even if new enrollment has been disabled. After an ambiguous write, refresh the list and verify the binding before trying again.
 
 ## Session and data handling
 
@@ -80,6 +88,17 @@ DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug npm run e2e:workspace
 ```
 
 Override `DN7_INTEGRATED_FIXTURE` to select a different location for Relay's `tools/lab/integrated.py`. The runner removes private credentials and the test build on exit. The local screenshot in `test-results/workspace.png` can include the operating system username. Keep it private.
+
+## Test Agent replacement and revocation
+
+Follow the [Agent build instructions](https://github.com/Digital-Network-7/DN7-Agent/tree/main/tools/local) for `dn7-agent-local` and the `provision` example. Use a Unix host, Python 3.9 or newer, a Server build with `--agent-dir`, and free loopback ports 5173, 18444, and 18700. Run the following after building the WebApp.
+
+```sh
+DN7_LIVE_SERVER=../DN7-Server/target/debug/dn7-server \
+DN7_AGENT_BIN_DIR=../DN7-Agent/target/debug npm run e2e:agent
+```
+
+The suite starts two temporary foreground installations and a private database. It transfers each short code through a private pipe, verifies the full ID and name in the browser, confirms replacement and checks retirement after each revocation. Use `DN7_BROWSER=firefox` to repeat the flow with Firefox. This suite leaves host metrics off. The browser tests cover synthetic telemetry from [Core Agent V1](tests/agent-v1.json), including missing and malformed values.
 
 ## Related projects
 

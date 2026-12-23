@@ -1,9 +1,9 @@
 import { z } from 'zod'
+import { decodeList, readJSON, LIST_BYTES } from '../api/wire'
 import { ApiProblem, sameOrigin } from '../api/client'
 import {
   type Create,
   type Issued,
-  MESSAGE_BYTES,
   ProtocolFault,
   createSchema,
   decode,
@@ -27,37 +27,6 @@ const capability = z.strictObject({
 })
 const grants = z.strictObject({ items: z.array(capability) })
 export type Capability = z.infer<typeof capability>
-
-async function text(response: Response) {
-  if (
-    !response.body ||
-    response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
-  )
-    throw new ProtocolFault()
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-  let bytes = 0
-  const payload = new Uint8Array(MESSAGE_BYTES)
-  try {
-    while (true) {
-      const part = await reader.read()
-      if (part.done) break
-      bytes += part.value.length
-      if (bytes > MESSAGE_BYTES) {
-        void reader.cancel().catch(() => {})
-        throw new ProtocolFault()
-      }
-      payload.set(part.value, bytes - part.value.length)
-    }
-    try {
-      return decoder.decode(payload.subarray(0, bytes))
-    } catch {
-      throw new ProtocolFault()
-    }
-  } finally {
-    reader.releaseLock()
-  }
-}
 
 export class Gateway implements Authority {
   private readonly csrf: string
@@ -92,7 +61,7 @@ export class Gateway implements Authority {
       if (!response.ok) {
         let code = 'unavailable'
         try {
-          const value: unknown = JSON.parse(await text(response))
+          const value: unknown = JSON.parse(await readJSON(response))
           const result = z.object({ error: z.object({ code: z.string() }) }).safeParse(value)
           if (result.success) code = result.data.error.code
         } catch {
@@ -111,9 +80,7 @@ export class Gateway implements Authority {
   }
   async capabilities() {
     const response = await this.request('/capabilities', 'GET', 200)
-    const parsed = grants.safeParse(await response.json().catch(() => null))
-    if (!parsed.success) throw new ProtocolFault()
-    return parsed.data.items
+    return decodeList(await readJSON(response, LIST_BYTES), grants).items
   }
   async authorize(request: Create, stop?: AbortSignal): Promise<Issued> {
     stop?.throwIfAborted()
@@ -123,7 +90,7 @@ export class Gateway implements Authority {
     const body = JSON.stringify(validated.data)
     try {
       const response = await this.request('', 'POST', 201, body, key)
-      return decode(await text(response), issuedSchema)
+      return decode(await readJSON(response), issuedSchema)
     } catch (error) {
       if (error instanceof ProtocolFault || (error instanceof ApiProblem && error.status !== 0))
         throw error
@@ -133,7 +100,7 @@ export class Gateway implements Authority {
       // atomic ticket rotation, only when the original is still unspent.
       try {
         const check = await this.request('/status', 'POST', 200, body, key)
-        const status = decode(await text(check), statusSchema)
+        const status = decode(await readJSON(check), statusSchema)
         if (stop?.aborted) {
           await this.revoke(status.session_id)
           throw new ApiProblem('uncertain')
@@ -141,7 +108,7 @@ export class Gateway implements Authority {
         if (status.state !== 'issued' || status.generation !== '1')
           throw new ApiProblem('uncertain')
         const response = await this.request('/replace', 'POST', 200, body, key, status.generation)
-        const next = decode(await text(response), issuedSchema)
+        const next = decode(await readJSON(response), issuedSchema)
         if (next.session_id !== status.session_id) throw new ProtocolFault()
         return next
       } catch {

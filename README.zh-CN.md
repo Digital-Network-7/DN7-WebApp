@@ -24,7 +24,7 @@ npm run dev
 3. 在**设备**中添加主机地址、关联身份、分组和标签。通过 ⌘K 或 Ctrl+K 搜索。IPv6 地址不加方括号。
 4. 点击设备中的身份名称查看关联设备。删除身份前请先解除全部关联。
 
-身份记录只保存描述信息。请勿在任何描述字段中粘贴实际 SSH 密码或私钥。经明确授权的设备可以使用 SSH。SFTP、Agent 配对与监控仍需后续接入。
+身份记录只保存描述信息。请勿在任何描述字段中粘贴实际 SSH 密码或私钥。经明确授权的设备可以使用 SSH。SFTP 与通过 Agent 隧道建立 SSH 仍需后续接入。
 
 ## SSH 终端
 
@@ -33,6 +33,14 @@ npm run dev
 每个新标签单独申请授权。中继确认请求、会话、终端尺寸和输出窗口后，[xterm.js](https://xtermjs.org/) 才会接受键盘输入。窗口变更按行列发送，输出渲染完成后按原始字节累计确认。断开后不重发任何按键。终端内容和票据仅保存在内存中。
 
 [本地 V1 样例](tests/contract-v1.json)保留原始 JSON 文本，含格式错误的反例。执行 `npm run sync:core -- ../DN7-Core`，可从[脚本](scripts/sync-core.mjs)校验的指定提交重新生成。
+
+## 配对 Agent
+
+在设备上准备好 [DN7 Agent](https://github.com/Digital-Network-7/DN7-Agent/blob/main/tools/local/README.zh-CN.md)，并在 Server 启用配对。选择 **添加设备 → Agent 设备**，在目标设备上启动配对，再将设备显示的八位数字输入网页。逐一核对两端的完整配对 ID 和设备名称，确认一致后再勾选并提交。确认请求使用独立、限时的一次性凭据，关闭弹窗即丢弃。
+
+SSH 主机和 Agent 设备共用设备树。页面可见时，工作台每隔约 30 秒刷新一次 Agent 状态。设备上报 Linux 指标后会显示 CPU、内存、根文件系统用量和网络速率。未收到的数据留空，刷新失败后暂停显示在线状态和资源指标。SSH 访问需要独立授权。
+
+**更换安装** 会列出将被撤销的确切设备 ID 与安装 ID。替换后设备 ID 保持不变，安装 ID 更新。即使管理员暂时停用新配对，已有的离线设备仍可以 **撤销绑定**。若写入结果无法确认，请刷新列表核对绑定，再决定下一步操作。
 
 ## 会话和数据
 
@@ -80,6 +88,17 @@ DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug npm run e2e:workspace
 ```
 
 若 Relay 的 `tools/lab/integrated.py` 位于其他目录，用 `DN7_INTEGRATED_FIXTURE` 指定路径。测试结束后自动清理一次性凭据与临时构建。保存在 `test-results/workspace.png` 的截图可能包含系统用户名，仅供本机验收。
+
+## Agent 替换与撤销联调
+
+按 [Agent 构建说明](https://github.com/Digital-Network-7/DN7-Agent/blob/main/tools/local/README.zh-CN.md)准备 `dn7-agent-local` 和 `provision` 示例。需要 Unix、Python 3.9 或以上版本、支持 `--agent-dir` 的 Server，并保持回环端口 5173、18444、18700 空闲。构建 WebApp 后执行以下命令。
+
+```sh
+DN7_LIVE_SERVER=../DN7-Server/target/debug/dn7-server \
+DN7_AGENT_BIN_DIR=../DN7-Agent/target/debug npm run e2e:agent
+```
+
+测试启动两个临时前台安装实例和私有数据库，通过私有管道传递短码，在浏览器中核对完整配对 ID 与名称，确认替换并检查两次撤销后原安装均已停用。设置 `DN7_BROWSER=firefox` 可用 Firefox 复测。这组联调关闭主机指标采集。浏览器测试通过 [Core Agent V1 样例](tests/agent-v1.json)验证指标显示、缺失及异常输入。
 
 ## 相关项目
 

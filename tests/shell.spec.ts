@@ -18,6 +18,9 @@ const host = {
   identity_id: null,
 }
 async function mockCatalog(page: Page) {
+  await page.route('**/api/v1/agent/devices', (route) =>
+    route.fulfill({ json: { enabled: false, items: [] } }),
+  )
   await page.route('**/api/v1/auth/me', (route) => route.fulfill({ json: session }))
   await page.route('**/api/v1/devices', (route) =>
     route.fulfill({ json: { items: [host], next_cursor: null } }),

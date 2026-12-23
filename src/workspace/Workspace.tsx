@@ -1,3 +1,7 @@
+import { useAgents } from '../agent/useAgents'
+import { AgentDialog, ChooseMethod, type AgentAction } from '../agent/Pair'
+import { AgentDetails, AgentRows } from '../agent/Device'
+import type { AgentDevice, Binding } from '../agent/wire'
 import { useTabs, TabList, Terminals } from '../terminal/Tabs'
 import { useBindings } from '../terminal/useBindings'
 import { useEffect, useRef, useState, type RefObject } from 'react'
@@ -40,6 +44,10 @@ const empty: Catalog = { devices: [], identities: [] }
 function Browser({
   category,
   records,
+  agents,
+  agentId,
+  selectAgent,
+  stale,
   active,
   create,
   select,
@@ -49,6 +57,10 @@ function Browser({
 }: {
   category: Category
   records: Catalog
+  agents: AgentDevice[]
+  agentId?: string
+  selectAgent: (id: string) => void
+  stale: boolean
   active: string | undefined
   create: () => void
   select: (target: Selection) => void
@@ -75,7 +87,10 @@ function Browser({
     records.devices.filter((d) => matchesQuery([d.name, d.host, d.group, ...d.tags], query)),
   )
   const visible = records.identities.filter((i) => matchesQuery([i.name, i.username], query))
-  const count = records[category].length
+  const agentMatches = agents.filter((item) =>
+    matchesQuery([item.device_name, item.device_id, item.agent_id, 'Agent'], query),
+  )
+  const count = records[category].length + (isDevice ? agents.length : 0)
   return (
     <aside className="browser" aria-label={title}>
       <header>
@@ -113,13 +128,22 @@ function Browser({
             {isDevice ? t('暂无设备', 'No devices yet') : t('暂无身份', 'No identities yet')}
           </p>
         )}
-        {count > 0 && !(isDevice ? groups : visible).length && (
+        {count > 0 && !(isDevice ? groups.length + agentMatches.length : visible.length) && (
           <div className="list-message">
             {t('没有匹配项', 'No matches')}
             <button className="link" onClick={() => setQuery('')}>
               {t('清除搜索', 'Clear search')}
             </button>
           </div>
+        )}
+        {isDevice && (
+          <AgentRows
+            items={agentMatches}
+            active={agentId}
+            filtering={!!query}
+            open={selectAgent}
+            stale={stale}
+          />
         )}
         {isDevice
           ? groups.map(([group, items]) => {
@@ -207,6 +231,9 @@ function Empty({ category, create }: { category: Category; create: () => void })
 export function Workspace({ session, signOut }: Props) {
   const { t } = useLocale()
   const { snapshot, refreshing, error, refresh, commit } = useCatalog(session, signOut)
+  const agents = useAgents(session, signOut)
+  const [agentModal, setAgentModal] = useState<AgentAction | 'choose' | null>(null)
+  const [agentId, setAgentId] = useState<string>()
   const records = snapshot ?? empty
   const [category, setCategory] = useState<Category>('devices')
   const [selected, setSelected] = useState<Partial<Record<Category, string>>>({})
@@ -215,6 +242,10 @@ export function Workspace({ session, signOut }: Props) {
   const search = useRef<HTMLInputElement>(null)
   const isDevice = category === 'devices'
   const d = records.devices.find((d) => d.id === selected.devices) ?? records.devices[0]
+  const agent = isDevice
+    ? (agents.snapshot.items.find((item) => item.device_id === agentId) ??
+      (!d ? agents.snapshot.items[0] : undefined))
+    : undefined
   const i = records.identities.find((i) => i.id === selected.identities) ?? records.identities[0]
   const target: Selection | null = isDevice
     ? d
@@ -226,9 +257,11 @@ export function Workspace({ session, signOut }: Props) {
   const tabs = useTabs()
   const bindings = useBindings(session, snapshot, signOut)
   const candidate = isDevice && d ? bindings.candidate(d) : undefined
-  const modalOpen = dialog !== null
+  const modalOpen = dialog !== null || agentModal !== null
   const currentLabel =
-    target?.item.name ?? (isDevice ? t('设备', 'Devices') : t('身份', 'Identities'))
+    agent?.device_name ??
+    target?.item.name ??
+    (isDevice ? t('设备', 'Devices') : t('身份', 'Identities'))
   const tabTitle = (
     <>
       {isDevice ? <Server size={16} /> : <KeyRound size={16} />}
@@ -265,8 +298,20 @@ export function Workspace({ session, signOut }: Props) {
     }
   }, [modalOpen])
 
+  function selectAgent(id: string) {
+    tabs.focus(null)
+    setCategory('devices')
+    setAgentId(id)
+    if (window.matchMedia('(max-width: 740px)').matches) setSidebar(false)
+  }
+  function agentComplete(binding?: Binding) {
+    setAgentModal(null)
+    if (binding) selectAgent(binding.device_id)
+    void agents.refresh()
+  }
   function navigate(record: Selection) {
     tabs.focus(null)
+    if (record.kind === 'devices') setAgentId(undefined)
     setCategory(record.kind)
     setSelected((previous) => ({ ...previous, [record.kind]: record.item.id }))
     if (window.matchMedia('(max-width: 740px)').matches) setSidebar(false)
@@ -282,6 +327,10 @@ export function Workspace({ session, signOut }: Props) {
     setSidebar(true)
   }
   function create() {
+    if (isDevice && agents.snapshot.enabled && !agents.stale) {
+      setAgentModal('choose')
+      return
+    }
     setDialog(isDevice ? { action: 'save-device' } : { action: 'save-identity' })
   }
   return (
@@ -317,7 +366,11 @@ export function Workspace({ session, signOut }: Props) {
           key={category}
           category={category}
           records={records}
-          active={target?.item.id}
+          agents={agents.snapshot.items}
+          agentId={agent?.device_id}
+          selectAgent={selectAgent}
+          stale={agents.stale}
+          active={agent ? undefined : target?.item.id}
           search={search}
           select={navigate}
           create={create}
@@ -347,11 +400,26 @@ export function Workspace({ session, signOut }: Props) {
           )}
           <TabList tabs={tabs} />
           <span className="space" />
-          <IconButton label={t('刷新列表', 'Refresh list')} disabled={refreshing} action={refresh}>
-            {refreshing ? <Busy /> : <RefreshCw size={17} />}
+          <IconButton
+            label={t('刷新列表', 'Refresh list')}
+            disabled={refreshing || agents.busy}
+            action={() => {
+              void refresh()
+              void agents.refresh()
+            }}
+          >
+            {refreshing || agents.busy ? <Busy /> : <RefreshCw size={17} />}
           </IconButton>
         </header>
         {Boolean(error) && <Problem>{describe(error, t)}</Problem>}
+        {agents.stale && (
+          <Problem>
+            {t(
+              '无法获取 Agent 最新状态，请刷新列表。',
+              'Agent status is unavailable. Refresh the list.',
+            )}
+          </Problem>
+        )}
         {bindings.failed && (
           <Problem>
             {t(
@@ -361,7 +429,14 @@ export function Workspace({ session, signOut }: Props) {
           </Problem>
         )}
         <Terminals tabs={tabs} />
-        {tabs.active ? null : target ? (
+        {tabs.active ? null : agent ? (
+          <AgentDetails
+            item={agent}
+            show={setAgentModal}
+            stale={agents.stale}
+            enabled={agents.snapshot.enabled}
+          />
+        ) : target ? (
           <Details
             target={target}
             catalog={records}
@@ -392,6 +467,28 @@ export function Workspace({ session, signOut }: Props) {
           <span className="badge">{session.user.plan.toUpperCase()}</span>
         </footer>
       </main>
+      {agentModal === 'choose' ? (
+        <ChooseMethod
+          dismiss={() => setAgentModal(null)}
+          ssh={() => {
+            setAgentModal(null)
+            setDialog({ action: 'save-device' })
+          }}
+          agent={() => setAgentModal({ kind: 'pair' })}
+        />
+      ) : agentModal ? (
+        <AgentDialog
+          action={agentModal}
+          inventory={agents.snapshot}
+          stale={agents.stale}
+          csrf={session.csrf_token}
+          retryAt={agents.retryAt}
+          postpone={agents.setRetryAt}
+          dismiss={() => setAgentModal(null)}
+          expired={() => signOut(true)}
+          complete={agentComplete}
+        />
+      ) : null}
       {dialog && (
         <Editor
           state={dialog}

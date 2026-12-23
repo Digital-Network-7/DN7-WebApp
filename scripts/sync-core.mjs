@@ -25,3 +25,23 @@ writeFileSync(
   new URL('../tests/contract-v1.json', import.meta.url),
   JSON.stringify({ commit, cases, vectors }, null, 2) + '\n',
 )
+// Agent was introduced after the first terminal RC. Keep the two inputs
+// pinned independently so an update to either contract remains reviewable.
+const agentCommit = 'b3310a670f03ea0d3e3880190c32f097838a3177526867d751cb9a85af41bfd3'
+const agentPath = 'contracts/agent/v1/fixtures/'
+const agentCases = []
+for (const path of git('ls-tree', '-r', '--name-only', agentCommit, agentPath).trim().split('\n')) {
+  const [kind, name] = path.slice(agentPath.length).split('/')
+  if (!name.endsWith('.json')) continue
+  const section = name.startsWith('owner-')
+    ? name.split('.')[0]
+    : /^control-request\.(metrics|array-memory|cpu-|memory-|network-|null-metrics|root-)/.test(name)
+      ? 'metrics'
+      : null
+  if (section) agentCases.push({ kind, section, name, raw: git('show', agentCommit + ':' + path) })
+}
+if (!agentCases.length) throw Error('Missing Agent V1 cases')
+writeFileSync(
+  new URL('../tests/agent-v1.json', import.meta.url),
+  JSON.stringify({ commit: agentCommit, cases: agentCases }, null, 2) + '\n',
+)

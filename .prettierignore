@@ -5,3 +5,4 @@ playwright-report
 package-lock.json
 public
 tests/contract-v1.json
+tests/agent-v1.json

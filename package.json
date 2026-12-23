@@ -18,7 +18,8 @@
     "sync:core": "node scripts/sync-core.mjs",
     "dev:lab": "node tools/terminal-lab.mjs",
     "e2e:terminal": "node tools/verify-terminal.mjs",
-    "e2e:workspace": "node tools/verify-workspace.mjs"
+    "e2e:workspace": "node tools/verify-workspace.mjs",
+    "e2e:agent": "node tools/verify-agent.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",
