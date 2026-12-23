@@ -1,3 +1,5 @@
+import { useTabs, TabList, Terminals } from '../terminal/Tabs'
+import { useBindings } from '../terminal/useBindings'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   ChevronDown,
@@ -221,11 +223,24 @@ export function Workspace({ session, signOut }: Props) {
     : i
       ? { kind: 'identities', item: i }
       : null
+  const tabs = useTabs()
+  const bindings = useBindings(session, snapshot, signOut)
+  const candidate = isDevice && d ? bindings.candidate(d) : undefined
   const modalOpen = dialog !== null
+  const currentLabel =
+    target?.item.name ?? (isDevice ? t('设备', 'Devices') : t('身份', 'Identities'))
+  const tabTitle = (
+    <>
+      {isDevice ? <Server size={16} /> : <KeyRound size={16} />}
+      <span>{currentLabel}</span>
+    </>
+  )
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (modalOpen) return
+      if (event.ctrlKey && event.target instanceof HTMLElement && event.target.closest('.xterm'))
+        return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setSidebar(true)
@@ -251,6 +266,7 @@ export function Workspace({ session, signOut }: Props) {
   }, [modalOpen])
 
   function navigate(record: Selection) {
+    tabs.focus(null)
     setCategory(record.kind)
     setSelected((previous) => ({ ...previous, [record.kind]: record.item.id }))
     if (window.matchMedia('(max-width: 740px)').matches) setSidebar(false)
@@ -261,6 +277,7 @@ export function Workspace({ session, signOut }: Props) {
     setDialog(null)
   }
   function changeView(view: Category) {
+    tabs.focus(null)
     setCategory(view)
     setSidebar(true)
   }
@@ -316,20 +333,42 @@ export function Workspace({ session, signOut }: Props) {
           >
             {sidebar ? <PanelLeftClose size={18} /> : <PanelLeft size={18} />}
           </IconButton>
-          <div className="active-tab">
-            {isDevice ? <Server size={16} /> : <KeyRound size={16} />}
-            <span>
-              {target?.item.name ?? (isDevice ? t('设备', 'Devices') : t('身份', 'Identities'))}
-            </span>
-          </div>
+          {tabs.items.length ? (
+            <button
+              className={'active-tab' + (!tabs.active ? ' current' : '')}
+              onClick={() => tabs.focus(null)}
+              aria-label={t('查看所选条目 ', 'Show selected item ') + currentLabel}
+              aria-pressed={!tabs.active}
+            >
+              {tabTitle}
+            </button>
+          ) : (
+            <div className="active-tab current">{tabTitle}</div>
+          )}
+          <TabList tabs={tabs} />
           <span className="space" />
           <IconButton label={t('刷新列表', 'Refresh list')} disabled={refreshing} action={refresh}>
             {refreshing ? <Busy /> : <RefreshCw size={17} />}
           </IconButton>
         </header>
         {Boolean(error) && <Problem>{describe(error, t)}</Problem>}
-        {target ? (
-          <Details target={target} catalog={records} show={setDialog} navigate={navigate} />
+        {bindings.failed && (
+          <Problem>
+            {t(
+              '未能验证终端连接许可，请刷新重试。',
+              'Could not verify connection permissions. Refresh to retry.',
+            )}
+          </Problem>
+        )}
+        <Terminals tabs={tabs} />
+        {tabs.active ? null : target ? (
+          <Details
+            target={target}
+            catalog={records}
+            show={setDialog}
+            navigate={navigate}
+            openTerminal={candidate ? () => tabs.open(candidate) : undefined}
+          />
         ) : snapshot ? (
           <Empty category={category} create={create} />
         ) : refreshing ? (

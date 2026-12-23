@@ -6,7 +6,7 @@
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-Manage Linux hosts from a browser. This first working slice connects to [DN7 Server](https://github.com/Digital-Network-7/DN7-Server) for account registration, sign-in, sign-out, and a persistent inventory. The desktop and narrow layouts follow the [C2 workbench](https://github.com/Digital-Network-7/DN7-Design/tree/main/designs/DN7-WebApp/02-agent-workspace). Switch between Simplified Chinese and English on the sign-in screen or in the navigation rail.
+Manage Linux hosts from a browser. The workbench connects to [DN7 Server](https://github.com/Digital-Network-7/DN7-Server) for account registration, sign-in, sign-out, and a persistent inventory. The desktop and narrow layouts follow the [C2 workbench](https://github.com/Digital-Network-7/DN7-Design/tree/main/designs/DN7-WebApp/02-agent-workspace). Switch between Simplified Chinese and English on the sign-in screen or in the navigation rail.
 
 ## Open the workbench
 
@@ -24,7 +24,15 @@ Open [localhost:5173](http://localhost:5173) in a current browser. Keep the host
 3. In **Devices**, add a hostname or bare IP, select the identity, and set the group and tags. Use ⌘K or Ctrl+K to search. An IPv6 host is stored without brackets.
 4. Follow the identity link to see all devices that reference it. Unlink an identity before deleting it.
 
-Identity profiles contain metadata only. Never paste a real SSH password or private key into a field. Interactive SSH, SFTP, Agent pairing, and telemetry require additional integrations.
+Identity profiles contain metadata only. Never paste a real SSH password or private key into a field. SSH becomes available for explicitly provisioned sessions. SFTP, Agent pairing, and telemetry require additional integrations.
+
+## SSH terminal
+
+To enable the connection button, set `VITE_DN7_RELAY_ALLOWLIST` at build time to a comma-separated list of exact terminal URLs such as `wss://relay.example.invalid/ws/v1/terminal`. Keep the WebApp hostname separate from every relay. Both sides need TLS. An empty list leaves the device and identity catalog available. The workbench checks the account's [session capabilities](src/terminal/useBindings.ts) against the independent list, selected device, SSH identity, and their current revisions.
+
+Each new tab requests a distinct grant. Only after the assigned Relay acknowledges the request, session, terminal size, and output window does [xterm.js](https://xtermjs.org/) accept keyboard input. Resizes are sent in character cells. Output is acknowledged after rendering, in raw bytes. Disconnected tabs never resend input. The browser keeps terminal contents and tickets only in memory.
+
+The local [V1 fixtures](tests/contract-v1.json) preserve the original JSON text, including malformed examples. Run `npm run sync:core -- ../DN7-Core` to regenerate them from the exact commit verified by the [sync script](scripts/sync-core.mjs).
 
 ## Session and data handling
 
@@ -49,6 +57,17 @@ DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:live
 ```
 
 The live suite starts a disposable local server in a new private directory. It creates test accounts, checks accessibility, edits inventory, races two browser tabs, verifies sign-out, and removes the test database on process exit. Set `DN7_BROWSER=chrome` to use an installed Google Chrome in an isolated browser context. The standard CI job runs the self-contained tests.
+
+## Test a real PTY
+
+Install Python 3, OpenSSH, OpenSSL, and Chromium. Build the independent test binaries in a sibling [DN7 Relay](https://github.com/Digital-Network-7/DN7-Relay) checkout. The browser test starts a temporary, loopback-only SSH server with a fixed command set and two independent terminals.
+
+```sh
+DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug \
+DN7_OPENSSH_FIXTURE=../DN7-Relay/tools/lab/openssh.py npm run e2e:terminal
+```
+
+The test runner pins the two disposable public keys in a new browser process. It never changes the system trust store. [The test proxy](tools/terminal-lab.mjs) validates the private API root and forwards only allowed session requests. The lab token remains in Node. To connect manually to a running Relay fixture started with `--web`, provide its private directory as `DN7_WEB_LAB_DIR` to `npm run dev:lab`. Keep that directory outside the WebApp checkout. The production build checks that test credentials and the lab entry point are excluded. Preserve `third-party-notices.md` when serving the bundle.
 
 ## Related projects
 

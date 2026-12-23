@@ -1,0 +1,172 @@
+import { useEffect, useRef, useState } from 'react'
+import { LockKeyhole, Unplug } from 'lucide-react'
+import { Terminal as Xterm } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import '@xterm/xterm/css/xterm.css'
+import { useLocale } from '../ui/locale'
+import { Busy, Problem } from '../ui/common'
+import { Stream, type Phase } from './stream'
+import { issueText, phaseText } from './messages'
+import type { Actions, ExtraControls, Tab } from './Tabs'
+import type { Dimensions } from './wire'
+
+interface Props {
+  tab: Tab
+  active: boolean
+  initial?: Dimensions
+  extra?: ExtraControls
+}
+interface Runtime extends Actions {
+  close: () => void
+  focus: () => void
+}
+const encoder = new TextEncoder()
+export default function Terminal({ tab, active, initial, extra }: Props) {
+  const { t } = useLocale()
+  const container = useRef<HTMLDivElement>(null)
+  const runtime = useRef<Runtime | null>(null)
+  const [phase, setPhase] = useState<Phase>({ kind: 'authorizing' })
+  const [size, setSize] = useState<Dimensions | null>(null)
+
+  useEffect(() => {
+    const el = container.current!
+    let stopped = false
+    let fixed = initial
+    const term = new Xterm({
+      disableStdin: true,
+      scrollback: 3000,
+      cursorBlink: true,
+      cursorStyle: 'block',
+      allowProposedApi: false,
+      allowTransparency: false,
+      fontFamily: '"SFMono-Regular",Menlo,Consolas,monospace',
+      fontSize: 14,
+      lineHeight: 1.25,
+      screenReaderMode: false,
+      theme: {
+        background: '#0c1017',
+        foreground: '#dce3f1',
+        cursor: '#9db7ff',
+        selectionBackground: '#3155a67a',
+        green: '#4ad4a8',
+        blue: '#84a7ff',
+        red: '#ff8495',
+        yellow: '#ffcf7e',
+        cyan: '#68d8e7',
+      },
+    })
+    const fit = new FitAddon()
+    term.loadAddon(fit)
+    term.open(el)
+    // Leave browser clipboard and links under explicit local control.
+    term.parser.registerOscHandler(52, () => true)
+    term.parser.registerOscHandler(8, () => true)
+    function measure() {
+      if (!el.clientWidth || !el.clientHeight) return
+      const next = fixed ?? fit.proposeDimensions()
+      if (!next || !Number.isFinite(next.cols) || !Number.isFinite(next.rows)) return
+      term.resize(Math.min(1000, Math.max(1, next.cols)), Math.min(500, Math.max(1, next.rows)))
+    }
+    measure()
+    const terminal = { cols: term.cols, rows: term.rows }
+    setSize(terminal)
+    const stream = new Stream({
+      authority: tab.authority,
+      permits: tab.permits,
+      endpoint: tab.endpoint,
+      request: {
+        purpose: 'terminal',
+        device_id: tab.deviceId,
+        identity_id: tab.identityId,
+        terminal,
+      },
+      notify(next) {
+        if (stopped) return
+        term.options.disableStdin = next.kind !== 'active'
+        if (next.kind === 'active' && !next.warning && el.clientWidth) term.focus()
+        setPhase(next)
+      },
+      write(bytes, consumed) {
+        term.write(bytes, consumed)
+      },
+    })
+    term.onData((data) => stream.input(encoder.encode(data)))
+    term.onBinary((data) => stream.input(Uint8Array.from(data, (char) => char.charCodeAt(0))))
+    term.onResize(({ cols, rows }) => {
+      // xterm also emits change flags. Keep the wire payload strictly V1.
+      setSize({ cols, rows })
+      stream.resize({ cols, rows })
+    })
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    runtime.current = {
+      focus: () => {
+        measure()
+        term.focus()
+      },
+      close: () => stream.close(),
+      resize: (value) => {
+        fixed = value ?? undefined
+        measure()
+        term.focus()
+      },
+      revoke: () => stream.revoke(),
+    }
+    // Strict Mode's trial effect must not issue an extra HTTP grant.
+    queueMicrotask(() => {
+      if (!stopped) void stream.start()
+    })
+    function leave() {
+      stream.dispose()
+    }
+    window.addEventListener('pagehide', leave)
+    return () => {
+      stopped = true
+      window.removeEventListener('pagehide', leave)
+      runtime.current = null
+      observer.disconnect()
+      stream.dispose()
+      term.dispose()
+    }
+  }, [tab, initial])
+
+  useEffect(() => {
+    if (active) runtime.current?.focus()
+  }, [active])
+  const warning =
+    phase.kind === 'failed' ? phase.issue : phase.kind === 'active' ? phase.warning : null
+  return (
+    <section className="shell-session" hidden={!active} aria-label={tab.title}>
+      <div className="session-state">
+        <LockKeyhole size={15} />
+        <code>{tab.subtitle}</code>
+        <span className="space" />
+        {size && (
+          <code className="dimensions">
+            {size.cols} × {size.rows}
+          </code>
+        )}
+        <span className={'phase ' + phase.kind} role="status">
+          {(phase.kind === 'authorizing' || phase.kind === 'connecting') && <Busy />}
+          {phaseText(phase, t)}
+        </span>
+        {phase.kind === 'active' && (
+          <button
+            type="button"
+            className="icon"
+            title={t('断开连接', 'Disconnect')}
+            aria-label={t('断开连接', 'Disconnect')}
+            onClick={() => runtime.current?.close()}
+          >
+            <Unplug size={16} />
+          </button>
+        )}
+      </div>
+      {warning && <Problem>{issueText(warning, t)}</Problem>}
+      <div className="shell-surface">
+        <div className="pty" ref={container} />
+      </div>
+      {phase.kind === 'active' && extra && runtime.current && extra(runtime.current)}
+    </section>
+  )
+}

@@ -24,7 +24,15 @@ npm run dev
 3. 在**设备**中添加主机地址、关联身份、分组和标签。通过 ⌘K 或 Ctrl+K 搜索。IPv6 地址不加方括号。
 4. 点击设备中的身份名称查看关联设备。删除身份前请先解除全部关联。
 
-身份记录只保存描述信息。请勿在任何描述字段中粘贴实际 SSH 密码或私钥。交互式 SSH、SFTP、Agent 配对与监控仍需后续接入。
+身份记录只保存描述信息。请勿在任何描述字段中粘贴实际 SSH 密码或私钥。经明确授权的设备可以使用 SSH。SFTP、Agent 配对与监控仍需后续接入。
+
+## SSH 终端
+
+构建时用 `VITE_DN7_RELAY_ALLOWLIST` 声明允许使用的完整终端地址，多个地址以逗号分隔。例如 `wss://relay.example.invalid/ws/v1/terminal`。WebApp 和各中继必须使用不同主机名并启用 TLS。未配置允许列表时仍可管理设备和身份。工作台会同时核验[账户的会话权限](src/terminal/useBindings.ts)、独立允许列表、所选设备与 SSH 身份及各自版本，全部匹配才显示连接按钮。
+
+每个新标签单独申请授权。中继确认请求、会话、终端尺寸和输出窗口后，[xterm.js](https://xtermjs.org/) 才会接受键盘输入。窗口变更按行列发送，输出渲染完成后按原始字节累计确认。断开后不重发任何按键。终端内容和票据仅保存在内存中。
+
+[本地 V1 样例](tests/contract-v1.json)保留原始 JSON 文本，含格式错误的反例。执行 `npm run sync:core -- ../DN7-Core`，可从[脚本](scripts/sync-core.mjs)校验的指定提交重新生成。
 
 ## 会话和数据
 
@@ -49,6 +57,17 @@ DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:live
 ```
 
 联调套件在新建的私有目录中启动独立服务，创建测试账户，检查无障碍、资产编辑、双标签并发冲突和退出登录，进程结束时清理测试数据库。设置 `DN7_BROWSER=chrome` 可使用本机已安装的 Google Chrome，在独立上下文中运行。标准 CI 执行无需独立 Server 的测试。
+
+## 真实终端测试
+
+准备 Python 3、OpenSSH、OpenSSL 和 Chromium，在同级 [DN7 Relay](https://github.com/Digital-Network-7/DN7-Relay) 仓库中构建独立联调程序。浏览器测试将在回环地址启动临时 SSH 服务，仅允许预设测试命令，并打开两个独立终端。
+
+```sh
+DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug \
+DN7_OPENSSH_FIXTURE=../DN7-Relay/tools/lab/openssh.py npm run e2e:terminal
+```
+
+测试程序仅在独立浏览器进程中临时放行两把测试公钥，不修改系统信任库。[联调代理](tools/terminal-lab.mjs)核验独立 API 根证书并只转发指定的会话请求。实验令牌不离开 Node。若手动连接已经用 `--web` 启动的 Relay 测试环境，把其私有目录通过 `DN7_WEB_LAB_DIR` 传给 `npm run dev:lab`。该目录应位于 WebApp 仓库外。生产打包会检查是否混入联调凭据或联调入口。提供构建产物时请保留 `third-party-notices.md`。
 
 ## 相关项目
 

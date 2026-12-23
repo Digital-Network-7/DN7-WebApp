@@ -8,18 +8,25 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/check-bundle.mjs",
     "check": "tsc -b && eslint . && prettier --check .",
     "test": "vitest run",
     "e2e": "playwright test",
     "e2e:live": "playwright test --config=playwright.live.config.ts",
     "format": "prettier --write .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "sync:core": "node scripts/sync-core.mjs",
+    "dev:lab": "node tools/terminal-lab.mjs",
+    "e2e:terminal": "node tools/verify-terminal.mjs"
   },
   "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "lucide-react": "1.96.0",
+    "punycode": "2.3.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tr46": "6.0.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -29,6 +36,7 @@
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@types/tr46": "5.0.1",
     "@vitejs/plugin-react": "6.4.0",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",

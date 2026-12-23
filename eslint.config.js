@@ -6,6 +6,7 @@ import globals from 'globals'
 export default [
   { ignores: ['dist', 'test-results', 'coverage', 'playwright-report'] },
   js.configs.recommended,
+  { files: ['**/*.mjs'], languageOptions: { globals: globals.node } },
   ...ts.configs.recommended,
   {
     files: ['src/**/*.{ts,tsx}'],

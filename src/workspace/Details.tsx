@@ -50,12 +50,13 @@ function Entry({ label, children }: { label: string; children: ReactNode }) {
 }
 
 interface Props {
+  openTerminal?: () => void
   target: Selection
   catalog: Catalog
   show: (state: DialogState) => void
   navigate: (selection: Selection) => void
 }
-export function Details({ target, catalog, show, navigate }: Props) {
+export function Details({ target, catalog, show, navigate, openTerminal }: Props) {
   const { t } = useLocale()
   const device = target.kind === 'devices' ? target.item : null
   const selected = target.kind === 'identities' ? target.item : null
@@ -79,6 +80,12 @@ export function Details({ target, catalog, show, navigate }: Props) {
               <span className="muted">{t('SSH 身份', 'SSH identity')}</span>
             )}
           </div>
+          {device && openTerminal && (
+            <button className="primary" onClick={openTerminal}>
+              <SquareTerminal size={16} />
+              {t('连接', 'Connect')}
+            </button>
+          )}
           <button
             className="secondary"
             onClick={() => {

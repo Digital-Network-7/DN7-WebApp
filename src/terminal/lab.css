@@ -1,0 +1,12 @@
+.lab-shell {
+  height: 100dvh;
+}
+.lab-controls {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--back);
+  flex-wrap: wrap;
+}

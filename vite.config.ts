@@ -45,6 +45,19 @@ export default defineConfig({
       },
     },
   ],
+  build: {
+    license: { fileName: 'third-party-notices.md' },
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'idna', test: /node_modules\/(tr46|punycode)\// },
+            { name: 'xterm', test: /node_modules\/@xterm\// },
+          ],
+        },
+      },
+    },
+  },
   server: local,
   preview: local,
   test: { include: ['src/**/*.test.ts'], environment: 'node' },
