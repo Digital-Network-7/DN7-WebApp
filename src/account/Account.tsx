@@ -1,24 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  CalendarDays,
-  Clock3,
-  LogOut,
-  RefreshCw,
-  ShieldCheck,
-} from 'lucide-react'
+import { LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
 import { ApiProblem, logout, membership } from '../api/client'
 import type { Session } from '../api/models'
 import { describe } from '../api/problems'
 import { Busy, Dialog, IconButton, Problem } from '../ui/common'
 import { useLocale, type Translate } from '../ui/locale'
-import { size } from '../ui/units'
-import { consumed, display, order, price, utc, type Membership } from './membership'
+import { Bytes, Usage } from './Usage'
+import { display, order, price, utc, type Membership, type Tier } from './membership'
 import './account.css'
-
-type Tier = Membership['plans'][number]
 
 function rank(priority: number, t: Translate) {
   switch (priority) {
@@ -29,14 +18,6 @@ function rank(priority: number, t: Translate) {
     case 3:
       return t('第三顺位', 'Third')
   }
-}
-function Bytes({ amount }: { amount: string }) {
-  const bytes = BigInt(amount)
-  return (
-    <data value={amount} title={amount + ' B'}>
-      {size(bytes)}
-    </data>
-  )
 }
 function PlanGrid({ data }: { data: Membership }) {
   const { t } = useLocale()
@@ -113,101 +94,6 @@ function PlanGrid({ data }: { data: Membership }) {
           'Routes are assigned automatically. Online subscriptions are unavailable.',
         )}
       </p>
-    </section>
-  )
-}
-
-function Usage({ data, tier }: { data: Membership; tier: Tier }) {
-  const { t } = useLocale()
-  const { usage, period } = data
-  const limit = tier.monthly_high_speed_bytes
-  const value = usage ? consumed(usage.high_speed_bytes, limit) : undefined
-  const month = period ? utc(period.starts_at).slice(0, 7) + ' UTC' : null
-  return (
-    <section className="account-usage">
-      <div className="account-heading">
-        <h3>{t('本期流量', 'Data usage')}</h3>
-        {month && (
-          <span>
-            <CalendarDays size={14} />
-            {month}
-          </span>
-        )}
-      </div>
-      {usage ? (
-        <div className="usage-data">
-          <div className="usage-total">
-            <span>{t('已用高速流量', 'High-speed data used')}</span>
-            <strong>
-              <Bytes amount={usage.high_speed_bytes} />
-              {limit !== null && limit !== '0' && (
-                <>
-                  {' '}
-                  / <Bytes amount={limit} />
-                </>
-              )}
-            </strong>
-          </div>
-          {limit === '0' && (
-            <p className="hint">
-              {t('本期不含高速流量。', 'No high-speed data is included for this period.')}
-            </p>
-          )}
-          {value !== undefined && (
-            <meter
-              min={0}
-              max={100}
-              value={value}
-              aria-label={t('高速流量使用占比', 'High-speed data usage')}
-              aria-valuetext={value + '%'}
-            />
-          )}
-          <dl>
-            <div>
-              <dt>
-                <ArrowUp size={15} />
-                {t('上传', 'Uploaded')}
-              </dt>
-              <dd>
-                <Bytes amount={usage.uploaded_bytes} />
-              </dd>
-            </div>
-            <div>
-              <dt>
-                <ArrowDown size={15} />
-                {t('下载', 'Downloaded')}
-              </dt>
-              <dd>
-                <Bytes amount={usage.downloaded_bytes} />
-              </dd>
-            </div>
-            <div>
-              <dt>
-                <Clock3 size={15} />
-                {t('已预留', 'Reserved')}
-              </dt>
-              <dd>
-                <Bytes amount={usage.reserved_bytes} />
-              </dd>
-            </div>
-          </dl>
-          <p className="hint">
-            {t(
-              '节点预留的高速流量尚未计入已使用量。',
-              'Reserved high-speed data is excluded from confirmed usage.',
-            )}
-          </p>
-          <p className="hint">
-            {t('统计截至 ', 'As of ')}
-            {utc(usage.as_of)}
-          </p>
-        </div>
-      ) : (
-        <p className="usage-empty">
-          <ArrowUpDown size={16} />
-          {t('暂无已确认的用量数据。', 'No confirmed usage is available.')}
-        </p>
-      )}
     </section>
   )
 }

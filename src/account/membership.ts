@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { planId, type PlanId } from '../api/models'
-import { decimal } from '../api/wire'
+import { decimal, U64_MAX } from '../api/wire'
 
 const instant = z.int().min(0).max(253402300799)
 const month = z.strictObject({ starts_at: instant, ends_at: instant }).refine((value) => {
@@ -9,13 +9,25 @@ const month = z.strictObject({ starts_at: instant, ends_at: instant }).refine((v
   const next = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1) / 1000
   return first === value.starts_at && next === value.ends_at
 })
-const meter = z.strictObject({
+const meterFields = z.strictObject({
   uploaded_bytes: decimal,
   downloaded_bytes: decimal,
   high_speed_bytes: decimal,
   reserved_bytes: decimal,
   as_of: instant,
 })
+// Up and down are confirmed totals. A reservation occupies high-speed
+// credit but remains outside those totals, including after task closure.
+const meter = meterFields.refine(
+  (usage) => {
+    const delivered = BigInt(usage.uploaded_bytes) + BigInt(usage.downloaded_bytes)
+    const high = BigInt(usage.high_speed_bytes)
+    return (
+      delivered <= U64_MAX && high <= delivered && high + BigInt(usage.reserved_bytes) <= U64_MAX
+    )
+  },
+  { when: ({ value }) => meterFields.safeParse(value).success },
+)
 const option = z
   .strictObject({
     plan: planId,
@@ -57,6 +69,7 @@ export const membershipSchema = z
     )
   })
 export type Membership = z.infer<typeof membershipSchema>
+export type Tier = Membership['plans'][number]
 export const order: PlanId[] = ['free', 'pro', 'ultra']
 export const display: Record<PlanId, string> = { free: 'Free', pro: 'Pro', ultra: 'Ultra' }
 

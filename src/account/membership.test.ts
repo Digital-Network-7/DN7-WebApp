@@ -105,3 +105,35 @@ it('discards a profile after another tab changes sessions or a grant changes dur
     await expect(membership(profile)).rejects.toMatchObject({ code })
   }
 })
+
+it('checks confirmed directional and high-speed totals without treating reservations as traffic', () => {
+  const v = measured()
+  const max = '18446744073709551615'
+  const counts = {
+    ...v.usage!,
+    uploaded_bytes: max,
+    downloaded_bytes: '0',
+    high_speed_bytes: max,
+    reserved_bytes: '0',
+  }
+  expect(read({ ...v, usage: counts }).usage).toEqual(counts)
+  expect(
+    read({
+      ...v,
+      usage: { ...counts, high_speed_bytes: '1', reserved_bytes: '18446744073709551614' },
+    }).usage?.high_speed_bytes,
+  ).toBe('1')
+  for (const invalid of [
+    { ...counts, uploaded_bytes: '1' },
+    { ...counts, downloaded_bytes: '1' },
+    { ...counts, reserved_bytes: '1' },
+    { ...counts, uploaded_bytes: 'not a number' },
+  ]) {
+    expect(membershipSchema.safeParse({ ...v, usage: invalid }).success).toBe(false)
+  }
+})
+it('accepts a smaller current plan without discarding previously confirmed usage', () => {
+  const v = measured()
+  v.plans[2]!.monthly_high_speed_bytes = '1'
+  expect(read(v).usage?.high_speed_bytes).toBe('4194304')
+})

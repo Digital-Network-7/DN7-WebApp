@@ -114,12 +114,65 @@
   white-space: nowrap;
 }
 .usage-empty {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  line-height: 1.5;
   color: var(--sub);
   background: var(--back);
   border: 1px solid var(--line);
   padding: 13px;
   border-radius: 9px;
   font-size: 13px;
+}
+.usage-empty svg {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.usage-ratio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--blue);
+}
+.usage-ratio meter {
+  flex: 1 1 85px;
+  min-width: 0;
+}
+.usage-exact {
+  margin: 11px 0;
+}
+.usage-exact summary {
+  font-size: 12px;
+  color: var(--blue);
+  cursor: pointer;
+  max-width: 100%;
+  width: fit-content;
+  padding: 4px 0;
+}
+.usage-exact summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.usage-exact ul {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.usage-exact li {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.usage-exact code {
+  font-family: var(--mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .usage-data {
   color: var(--sub);
@@ -136,7 +189,7 @@
 }
 .usage-data dl {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin: 14px 0 11px;
 }
@@ -149,6 +202,23 @@
   color: var(--ink);
   font-size: 14px;
   overflow-wrap: anywhere;
+}
+.usage-hold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 8px;
+  grid-column: 1/-1;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.usage-hold.active dt,
+.usage-hold.active dd {
+  color: #ffd59b;
+}
+.usage-hold dd {
+  margin: 0;
 }
 .usage-data .hint,
 .plan-table + .hint {
@@ -236,6 +306,56 @@
     gap: 17px;
   }
   .account-benefits,
+  .usage-empty svg {
+    margin-top: 2px;
+    flex-shrink: 0;
+  }
+  .usage-ratio {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--blue);
+  }
+  .usage-ratio meter {
+    flex: 1 1 85px;
+    min-width: 0;
+  }
+  .usage-exact {
+    margin: 11px 0;
+  }
+  .usage-exact summary {
+    font-size: 12px;
+    color: var(--blue);
+    cursor: pointer;
+    max-width: 100%;
+    width: fit-content;
+    padding: 4px 0;
+  }
+  .usage-exact summary:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 3px;
+  }
+  .usage-exact ul {
+    display: grid;
+    gap: 8px;
+    margin: 8px 0 14px;
+    padding: 0;
+    list-style: none;
+  }
+  .usage-exact li {
+    display: flex;
+    justify-content: space-between;
+    gap: 5px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .usage-exact code {
+    font-family: var(--mono);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
   .usage-data {
     padding: 11px 12px;
   }

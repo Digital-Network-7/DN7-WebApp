@@ -32,7 +32,11 @@ Open your initials to check the current plan, its effective dates, scheduling pr
 
 The account view reads `GET /api/v1/account/membership` and checks the same session again before rendering a snapshot. While open, it refreshes at plan or month boundaries, on returning to the tab and once per minute while visible. The workspace badge shows the last verified plan. Signing out remains available if this endpoint is offline or missing.
 
-The usage month follows UTC and is separate from the entitlement term. Unconfirmed usage stays empty. Reserved capacity appears separately from measured consumption. Missing allowances and overage speeds stay unspecified. The meter requires both confirmed consumption and a positive allowance. Data totals use exact byte counts with binary units for display.
+Usage follows UTC calendar months, independently of plan dates. If metering is off or the month has no records, there are no figures to show. When the server cannot establish the current month, both the month and usage are unavailable.
+
+The account view shows confirmed uploads, downloads and high-speed consumption. Reserved capacity may include bytes from closed tasks awaiting verification. These reservations stay separate from consumption. Open the byte breakdown for exact integer counts behind the binary units.
+
+The meter compares confirmed high-speed consumption with the current plan only when that plan has a positive allowance. After a downgrade, consumption may exceed the new allowance. The view preserves the full usage figures and flags the excess. Missing allowances and overage speeds stay unspecified.
 
 ## SSH terminal
 

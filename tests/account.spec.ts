@@ -160,3 +160,46 @@ test('the closed account panel checks expiration without guessing a replacement 
   await expect(page.locator('.status-bar .badge')).toHaveText('PRO', { timeout: 6000 })
   expect(api.reads).toBe(1)
 })
+
+test('a reporting gap, pending reservation and confirmed excess stay distinct on mobile', async ({
+  page,
+}) => {
+  const api = await fixture(page)
+  api.data = { ...example(), period: null }
+  await button(page, 'English').click()
+  await button(page, 'Account RE').click()
+  await expect(page.locator('.usage-empty')).toContainText('reporting period')
+  const refresh = button(page, 'Refresh membership')
+  api.data = example()
+  await refresh.click()
+  await expect(page.locator('.usage-empty')).toContainText('Metering is off or')
+  await expect(page.locator('.account-usage data,meter')).toHaveCount(0)
+  api.data = measured()
+  await refresh.click()
+  await expect(page.locator('.usage-hold.active')).toContainText('Reserved and pending')
+  await expect(page.locator('meter')).toHaveAttribute('value', '50')
+  await page.setViewportSize({ width: 320, height: 600 })
+  const exact = page.locator('.usage-exact')
+  await exact.locator('summary').click()
+  await expect(exact.locator('code')).toHaveText([
+    '1048576 B',
+    '5242880 B',
+    '4194304 B',
+    '131072 B',
+  ])
+  await fits(page)
+  await accessible(page)
+  api.data.usage!.reserved_bytes = '0'
+  api.data.plans[2]!.monthly_high_speed_bytes = '1024'
+  await refresh.click()
+  await expect(page.locator('.usage-hold.active')).toHaveCount(0)
+  await expect(page.locator('.usage-total')).toContainText('4 MiB / 1 KiB')
+  await expect(page.locator('meter')).toHaveAttribute('aria-valuetext', 'Above current allowance')
+  await fits(page)
+  api.data.usage!.high_speed_bytes = '1'
+  api.data.plans[2]!.monthly_high_speed_bytes = '18446744073709551615'
+  await refresh.click()
+  await expect(page.locator('meter')).toHaveAttribute('aria-valuetext', '<0.1%')
+  await expect(page.locator('.usage-total data').first()).toHaveAttribute('value', '1')
+  await fits(page)
+})
