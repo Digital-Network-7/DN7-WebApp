@@ -48,7 +48,7 @@ When an operator requires your approval, select the linked device and open **Rev
 
 A decision applies to that configuration only. **Trust configuration** refreshes the device and checks terminal and file permissions separately. Start **Connect** or **SFTP** yourself. **Revoke trust** invalidates the device’s terminal sessions and file tasks. An upload may already have committed. Check the remote file before retrying if its outcome is uncertain.
 
-The [client](src/hostkeys/api.ts) reads `GET /api/v1/host-keys/{device_id}` for the selected SSH device. A strictly identified `404 not_found` permits the existing operator-managed flow to continue through its own authorization checks. A malformed or obsolete response blocks new launches. A decision sends the reviewed target using a same-origin `PUT`, CSRF and the strong `If-Match` version. If the response is lost or another update wins, use **Refresh device** to review the state. DN7 never resubmits the decision automatically.
+The [client](src/hostkeys/api.ts) reads `GET /api/v1/host-keys/{device_id}` for the selected SSH device. For a device with no review observed in the current session, a strictly identified `404 not_found` permits the existing operator-managed flow to continue through its own authorization checks. A missing previously observed review, malformed response or obsolete version blocks new launches. A decision sends the reviewed target using a same-origin `PUT`, CSRF and the strong `If-Match` version. If the response is lost or another update wins, use **Refresh device** to review the state. DN7 never resubmits the decision automatically.
 
 The [browser suite](tests/hostkeys.files.spec.ts) uses isolated in-memory responses for these checks. Run it with `npm run e2e:files` in the verification section.
 
@@ -58,7 +58,7 @@ To enable the connection button, set `VITE_DN7_RELAY_ALLOWLIST` at build time to
 
 Each new tab requests a distinct grant. Only after the assigned Relay acknowledges the request, session, terminal size, and output window does [xterm.js](https://xtermjs.org/) accept keyboard input. Resizes are sent in character cells. Output is acknowledged after rendering, in raw bytes. Disconnected tabs never resend input. The browser keeps terminal contents and tickets only in memory.
 
-The [terminal](tests/contract-v1.json), [Agent](tests/agent-v1.json) and [file task](tests/transfer-v1.json) fixtures preserve the original JSON text, including malformed examples. Run `npm run sync:core -- ../DN7-Core` to regenerate them from the exact commit verified by the [sync script](scripts/sync-core.mjs).
+The [terminal](tests/contract-v1.json), [Agent](tests/agent-v1.json), [file task](tests/transfer-v1.json) and [host key](tests/host-keys-v1.json) fixtures preserve the original JSON text, including malformed examples. Run `npm run sync:core -- ../DN7-Core` to regenerate them from the exact commit verified by the [sync script](scripts/sync-core.mjs).
 
 Repeated connections receive distinct tab numbers. On a narrow screen, the active session stays visible in a separate, scrollable tab row. A touch bar provides Escape, Tab, arrows and Ctrl+C after the terminal is ready.
 
@@ -171,9 +171,13 @@ Use the same isolated environment as the file test, plus a Relay fixture with `-
 
 The [metering test](tools/verify-usage.mjs) starts with an empty month. It counts binary PTY payloads, uploads a file, downloads it and compares every byte. It reads the account page after the PTY exits and again after the transfer. Both snapshots must match the observed traffic, confirmed high-speed bytes and released reservations. The six- and twelve-month histories must match those totals and leave every earlier month blank. The tiny allowance and overage speed in this fixture are test values only.
 
+### Check SSH host key decisions
+
+Use the metered test environment with the [Server review option](https://github.com/Digital-Network-7/DN7-Server/blob/3b55d1f90dde8b152de7ce9f72a14bb639e17f2aaee6f65b863a606f87c8793e/docs/host-keys.md) and a Relay test fixture supporting `--host-keys`. Run `npm run e2e:host-keys` and repeat with `DN7_BROWSER=firefox`. The [production build exercise](tools/verify-host-keys.mjs) compares the displayed fingerprint against the disposable OpenSSH host, confirms the decision, reloads the page and checks that no ticket was requested. It then opens a real PTY, withdraws trust while connected, confirms closure and requires a new decision for a byte-checked SFTP download. A second page pauses a reconnect. Revoking and reapproving the same key on the first page must still stop that retry before a ticket is requested.
+
 ### Continuous integration
 
-A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) build the preview bundle and run the live account, workspace, multi-tab, snippet, file and traffic accounting suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.
+A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) build the preview bundle and run the live account, workspace, multi-tab, snippet, file, traffic accounting and host key suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.
 
 ## Test Agent replacement and revocation
 

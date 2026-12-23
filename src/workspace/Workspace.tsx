@@ -1,4 +1,5 @@
 import { HostKeyPanel } from '../hostkeys/HostKeyPanel'
+import { sameReview } from '../hostkeys/model'
 import { useHostKey } from '../hostkeys/useHostKey'
 import type { Destination } from '../snippets/model'
 import { usePlan } from '../account/usePlan'
@@ -294,7 +295,8 @@ export function Workspace({ session, signOut }: Props) {
       (ssh.approval &&
         ssh.approval.device_version === inspected?.version &&
         ssh.approval.identity_version === identity?.version &&
-        ssh.identityId === identity?.id))
+        ssh.identityId === identity?.id &&
+        sameReview(ssh.review, hostKey.snapshot?.key)))
   const access = fileDevice && approved ? files.state.links.get(fileDevice) : undefined
   const activeFiles = files.state.jobs.filter((job) => job.active).length
   const modalOpen =
@@ -502,7 +504,7 @@ export function Workspace({ session, signOut }: Props) {
         )}
         <Terminals
           tabs={tabs}
-          reconnect={approved ? bindings.reconnect : undefined}
+          reconnect={approved ? bindings.reconnect : hostKey.permits ? 'changed' : undefined}
           openLibrary={(target) => setLibrary({ target })}
         />
         {tabs.active ? null : agent ? (
@@ -521,7 +523,11 @@ export function Workspace({ session, signOut }: Props) {
             show={setDialog}
             navigate={navigate}
             openFiles={access ? () => files.queue.open(access) : undefined}
-            openTerminal={approved && candidate ? () => tabs.open(candidate) : undefined}
+            openTerminal={
+              approved && candidate
+                ? () => tabs.open({ ...candidate, review: hostKey.snapshot?.key })
+                : undefined
+            }
           />
         ) : snapshot ? (
           <Empty category={category} create={create} />

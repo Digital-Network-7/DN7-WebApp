@@ -118,7 +118,7 @@ async function isolatedFirefox(scratch, directory, files, run) {
 }
 export async function withWorkspace(
   exercise,
-  { files = false, allowFirefox = false, metered = false } = {},
+  { files = false, allowFirefox = false, metered = false, hostKeys = false } = {},
 ) {
   const bin = process.env.DN7_RELAY_BIN_DIR,
     server = process.env.DN7_LIVE_SERVER
@@ -141,6 +141,7 @@ export async function withWorkspace(
     const args = ['--server', server]
     if (files) args.push('--files')
     if (metered) args.push('--metered')
+    if (hostKeys) args.push('--host-keys')
     await withFixture({ script, bin, args, prefix: 'DN7_TEST_DIR=' }, async (directory) => {
       const account = JSON.parse(readFileSync(join(directory, 'account.json'), 'utf8'))
       if (account.relay_url !== endpoint || (files && account.transfer_origin !== fileOrigin))

@@ -25,3 +25,6 @@ run_suite e2e:files-live chromium
 run_suite e2e:files-live firefox
 run_suite e2e:usage chromium
 run_suite e2e:usage firefox
+
+run_suite e2e:host-keys chromium
+run_suite e2e:host-keys firefox

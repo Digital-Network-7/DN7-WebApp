@@ -16,7 +16,7 @@ import type { Dimensions } from './wire'
 interface Props {
   tab: Tab
   active: boolean
-  reconnect?: Reconnect
+  reconnect?: Reconnect | 'changed'
   onOpen: (launch: Launch) => void
   initial?: Dimensions
   extra?: ExtraControls
@@ -245,9 +245,20 @@ export default function Terminal({
         <div className="pty" ref={container} />
       </div>
       {active && phase.kind === 'active' && <TouchKeys send={(key) => runtime.current?.key(key)} />}
-      {active && tab.approval && reconnect && mayReconnect(phase) && (
-        <Reopen tab={tab} reconnect={reconnect} open={onOpen} />
-      )}
+      {active &&
+        tab.approval &&
+        reconnect &&
+        mayReconnect(phase) &&
+        (reconnect === 'changed' ? (
+          <Problem>
+            {t(
+              '原设备、身份或主机信任的授权已变更，请返回设备列表核对。',
+              'Device, identity or host key approval changed. Review the device before connecting again.',
+            )}
+          </Problem>
+        ) : (
+          <Reopen tab={tab} reconnect={reconnect} open={onOpen} />
+        ))}
       {phase.kind === 'active' && extra && runtime.current && extra(runtime.current)}
     </section>
   )

@@ -3,6 +3,7 @@ import { SquareTerminal, X } from 'lucide-react'
 import { Busy, IconButton } from '../ui/common'
 import { useLocale } from '../ui/locale'
 import type { Destination } from '../snippets/model'
+import type { HostKey } from '../hostkeys/model'
 import type { Approval } from './actions'
 import type { Authority } from './gateway'
 import type { Dimensions } from './wire'
@@ -14,6 +15,7 @@ export interface Launch {
   deviceId: string
   identityId: string
   approval?: Approval
+  review?: HostKey | null
   authority: Authority
   endpoint: string
   permits: (raw: string) => boolean
@@ -118,7 +120,7 @@ export function Terminals({
 }: {
   tabs: Tabs
   initialSize?: Dimensions
-  reconnect?: Reconnect
+  reconnect?: Reconnect | 'changed'
   openLibrary?: (target: Destination) => void
   extra?: ExtraControls
 }) {

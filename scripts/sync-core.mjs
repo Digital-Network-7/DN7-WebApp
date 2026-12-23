@@ -63,3 +63,24 @@ writeFileSync(
   new URL('../tests/transfer-v1.json', import.meta.url),
   JSON.stringify({ commit: transferCommit, cases: transferCases }, null, 2) + '\n',
 )
+
+// Owner review and decision use different schemas. Preserve wire spelling,
+// whitespace and duplicate members in every fixture, including invalid ones.
+const hostKeyCommit = '00cd1a5065a03ba2d239b822fb4b5f70b7d96e6e94cf2848f78c0d706016b8fd'
+const hostKeyPath = 'contracts/host-keys/v1/fixtures/'
+const hostKeyCases = []
+for (const file of git('ls-tree', '-r', '--name-only', hostKeyCommit, hostKeyPath)
+  .trim()
+  .split('\n')) {
+  const [kind, name] = file.slice(hostKeyPath.length).split('/')
+  if (!name?.endsWith('.json')) continue
+  const role = name.split('.')[0]
+  if (!['valid', 'invalid'].includes(kind) || !['decision', 'review'].includes(role))
+    throw Error('Unknown host key fixture')
+  hostKeyCases.push({ kind, role, name, raw: git('show', hostKeyCommit + ':' + file) })
+}
+if (hostKeyCases.length !== 94) throw Error('Incomplete host key corpus at pinned revision')
+writeFileSync(
+  new URL('../tests/host-keys-v1.json', import.meta.url),
+  JSON.stringify({ commit: hostKeyCommit, cases: hostKeyCases }, null, 2) + '\n',
+)

@@ -85,3 +85,19 @@ export function bound(binding: Binding, value: Target) {
     device.port === value.port
   )
 }
+
+// An old terminal may not reconnect to a different approval, even when the
+// host and identity asset versions happen to be unchanged. Only two explicit
+// absences represent the unchanged operator-only flow.
+export function sameReview(
+  original: HostKey | null | undefined,
+  fresh: HostKey | null | undefined,
+) {
+  if (original === null && fresh === null) return true
+  return (
+    original?.state === 'trusted' &&
+    fresh?.state === 'trusted' &&
+    original.version === fresh.version &&
+    sameTarget(original.target, fresh.target)
+  )
+}

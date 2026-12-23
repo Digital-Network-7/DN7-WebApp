@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiProblem, verifySession } from '../api/client'
+import { ApiProblem } from '../api/client'
+import { readKey } from '../hostkeys/api'
+import { sameReview } from '../hostkeys/model'
 import { reselect } from './actions'
 import type { Catalog, Device, Session } from '../api/models'
 import type { Launch } from './Tabs'
@@ -79,7 +81,17 @@ export function useBindings(
 
   async function reconnect(source: Launch, stop: AbortSignal): Promise<Launch> {
     const { approval, permits } = source
-    if (!approval) throw new ApiProblem('session_denied')
+    const device = catalog?.devices.find((item) => item.id === source.deviceId)
+    const identity = catalog?.identities.find((item) => item.id === source.identityId)
+    if (
+      !approval ||
+      !device ||
+      !identity ||
+      device.identity_id !== identity.id ||
+      device.version !== approval.device_version ||
+      identity.version !== approval.identity_version
+    )
+      throw new ApiProblem('session_denied')
     const { Gateway } = await import('./gateway')
     stop.throwIfAborted()
     const authority = new Gateway(session.csrf_token, expired)
@@ -87,7 +99,10 @@ export function useBindings(
     const endpoint = reselect(approval, grants, permits)
     if (!endpoint) throw new ApiProblem('session_denied')
     try {
-      await verifySession(session, stop)
+      // The review may have been withdrawn and reissued in another tab.
+      // The last read also verifies that the login has not been replaced.
+      const current = await readKey(session, { device, identity }, stop)
+      if (!sameReview(source.review, current)) throw new ApiProblem('session_denied')
     } catch (error) {
       if (!stop.aborted && error instanceof ApiProblem && error.isExpired) expired()
       throw error
@@ -99,6 +114,7 @@ export function useBindings(
       deviceId: source.deviceId,
       identityId: source.identityId,
       approval,
+      review: source.review,
       endpoint,
       permits,
       authority,

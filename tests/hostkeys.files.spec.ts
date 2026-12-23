@@ -408,3 +408,28 @@ test('a slow prior device lookup cannot put a fingerprint on the next device', a
   await expect(page.getByText('配置已变更', { exact: true })).toBeVisible()
   await expect(page.locator('.host-review')).toHaveCount(1)
 })
+
+test('a missing review cannot downgrade an enrolled device to an optional policy', async ({
+  page,
+}) => {
+  const { state } = await fixture(page, sample('revoked'))
+  await page.goto('/')
+  await expect(page.getByText('已撤回', { exact: true })).toBeVisible()
+  await noLaunch(page)
+  // Discovery still has independent, stale approvals. A subsequent 404 is
+  // no longer evidence that this device has always been operator-managed.
+  state.record = null
+  await button(page, '刷新列表').click()
+  await expect(page.getByRole('alert')).toContainText('已变化')
+  await noLaunch(page)
+  state.record = sample('trusted', 6)
+  await button(page, '刷新设备').click()
+  await expect.poll(() => state.reads).toBeGreaterThanOrEqual(3)
+  await expect(page.getByRole('alert')).toContainText('已变化')
+  await noLaunch(page)
+  state.record = sample('trusted', 8)
+  await button(page, '刷新设备').click()
+  await permitted(page)
+  expect(state.writes).toBe(0)
+  expect(state.launches).toBe(0)
+})

@@ -1,7 +1,16 @@
 import { expect, it } from 'vitest'
 import { account, host, oldHost, pair, sample } from '../../tests/hostkeys'
 import { decodeSnapshot } from '../api/wire'
-import { bound, canonicalHost, follows, limit, record, sameTarget, target } from './model'
+import {
+  bound,
+  canonicalHost,
+  follows,
+  limit,
+  record,
+  sameReview,
+  sameTarget,
+  target,
+} from './model'
 
 it('accepts canonical bare hosts including dotted IPv4-mapped IPv6 and DNS A-labels', () => {
   for (const address of [
@@ -133,4 +142,23 @@ it('binds the exact device, identity, revisions, host and port', () => {
     expect(bound(pair, substituted)).toBe(false)
     expect(sameTarget(host, substituted)).toBe(false)
   }
+})
+
+it('does not reattach old tabs to missing, substituted or newly granted trust', () => {
+  const known = sample('trusted')
+  expect(sameReview(null, null)).toBe(true)
+  expect(sameReview(known, sample('trusted'))).toBe(true)
+  for (const other of [
+    undefined,
+    null,
+    sample('revoked'),
+    sample('pending'),
+    sample('trusted', 9),
+    { ...known, target: oldHost },
+  ]) {
+    expect(sameReview(known, other)).toBe(false)
+    expect(sameReview(other, known)).toBe(false)
+  }
+  expect(sameReview(null, undefined)).toBe(false)
+  expect(sameReview(undefined, undefined)).toBe(false)
 })

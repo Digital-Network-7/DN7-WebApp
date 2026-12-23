@@ -48,7 +48,7 @@ npm run dev
 
 **信任此配置** 仅对本次核对的目标生效。工作台会刷新设备，分别核验终端与文件权限，随后由你主动发起 **连接** 或 **SFTP** 操作。**撤回信任** 将使这台设备的终端会话与文件任务失效。上传可能已经提交，结果不确定时，请先检查远端文件再决定是否重试。
 
-[客户端](src/hostkeys/api.ts) 按当前所选 SSH 设备请求 `GET /api/v1/host-keys/{device_id}`。只有明确的 `404 not_found` 才沿用原有运维预核准流程，实际权限仍需独立核验。响应格式错误或版本过旧时，暂停新连接。提交决定使用同源 `PUT`、CSRF、强版本条件 `If-Match` 和已核对的完整目标。若响应丢失或发生并发冲突，请点击 **刷新设备** 重新核对，工作台不会自动重交决定。
+[客户端](src/hostkeys/api.ts) 按当前所选 SSH 设备请求 `GET /api/v1/host-keys/{device_id}`。仅当本次会话从未看到这台设备的复核记录，且收到明确的 `404 not_found`，才沿用原有运维预核准流程，实际权限仍需独立核验。已见过的复核记录消失、响应格式错误或版本过旧时，暂停新连接。提交决定使用同源 `PUT`、CSRF、强版本条件 `If-Match` 和已核对的完整目标。若响应丢失或发生并发冲突，请点击 **刷新设备** 重新核对，工作台不会自动重交决定。
 
 [浏览器回归](tests/hostkeys.files.spec.ts) 使用隔离的内存测试数据验证复核流程，可在下方验证步骤里通过 `npm run e2e:files` 运行。
 
@@ -58,7 +58,7 @@ npm run dev
 
 每个新标签单独申请授权。中继确认请求、会话、终端尺寸和输出窗口后，[xterm.js](https://xtermjs.org/) 才会接受键盘输入。窗口变更按行列发送，输出渲染完成后按原始字节累计确认。断开后不重发任何按键。终端内容和票据仅保存在内存中。
 
-本地保留[终端](tests/contract-v1.json)、[Agent](tests/agent-v1.json) 和[文件任务](tests/transfer-v1.json)的 V1 原始 JSON 文本，含格式错误的反例。执行 `npm run sync:core -- ../DN7-Core`，可从[脚本](scripts/sync-core.mjs)校验的指定提交重新生成。
+本地保留[终端](tests/contract-v1.json)、[Agent](tests/agent-v1.json)、[文件任务](tests/transfer-v1.json)和[主机密钥](tests/host-keys-v1.json)的 V1 原始 JSON 文本，含格式错误的反例。执行 `npm run sync:core -- ../DN7-Core`，可从[脚本](scripts/sync-core.mjs)校验的指定提交重新生成。
 
 重复连接同一设备时，标签会带有不同编号。窄屏下，活动会话保持在可滚动的独立标签行内。就绪后，触控按键栏提供 Esc、Tab、方向键和 Ctrl+C。
 
@@ -171,9 +171,13 @@ Chromium 仅在本次测试进程中固定临时公钥。Firefox 使用 PATH 中
 
 [计量测试](tools/verify-usage.mjs)从无记录的月份开始，统计终端二进制帧的实际字节，上传后再下载同一文件并逐字节核对。终端退出和文件传完后分别打开账户页，校验已确认上传、下载和高速流量，以及预留释放结果。近六个月与近十二个月的历史用量必须与所测数值一致，所有更早月份应无记录。此处的小额高速上限和超额速度仅供本地测试。
 
+### 验证真实 SSH 主机密钥复核
+
+沿用计量联调环境，使用[支持复核的 Server](https://github.com/Digital-Network-7/DN7-Server/blob/3b55d1f90dde8b152de7ce9f72a14bb639e17f2aaee6f65b863a606f87c8793e/docs/host-keys.zh-CN.md) 和支持 `--host-keys` 的 Relay 联调脚本。运行 `npm run e2e:host-keys`，再用 `DN7_BROWSER=firefox` 复测。[生产构建联调](tools/verify-host-keys.mjs)独立核对页面与临时 OpenSSH 主机的指纹，确认后刷新页面并检查没有自动申请票据。手动打开终端，连接期间撤回信任并验证断开，重新确认后手动下载 SFTP 文件，逐字节比对。另一个页面在重连前暂停，首页面撤回并重新确认同一指纹后，旧标签仍须在申请新票前停下。
+
 ### 持续集成
 
-独立 Linux 作业[固定 Server 和 Relay 的公开提交](scripts/ci-stack.sh)，分别校验各自的 Core 锁，并使用冻结的 Cargo 依赖进行构建。[浏览器检查](scripts/ci-browser.sh)独立构建预览包，在短时回环环境中运行真实账户、工作台、多标签终端、快捷指令、文件和流量计量联调。Firefox 使用隔离的 NSS 配置文件。作业不会公开浏览器凭据、截图、终端输出或追踪文件。如需排查失败，请在本地使用相同提交和上方命令复现。
+独立 Linux 作业[固定 Server 和 Relay 的公开提交](scripts/ci-stack.sh)，分别校验各自的 Core 锁，并使用冻结的 Cargo 依赖进行构建。[浏览器检查](scripts/ci-browser.sh)独立构建预览包，在短时回环环境中运行真实账户、工作台、多标签终端、快捷指令、文件、流量计量和主机密钥复核联调。Firefox 使用隔离的 NSS 配置文件。作业不会公开浏览器凭据、截图、终端输出或追踪文件。如需排查失败，请在本地使用相同提交和上方命令复现。
 
 ## Agent 替换与撤销联调
 

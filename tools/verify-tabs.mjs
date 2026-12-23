@@ -171,15 +171,32 @@ async function exercise(page, account) {
   await click('OpenSSH PTY')
   await expect(pane.getByRole('status')).toContainText('退出码 7')
   await page.setViewportSize({ width: 1366, height: 850 })
-  await click('查看所选条目 OpenSSH PTY')
-  await click('编辑')
-  await page.getByLabel('设备名称').fill('Revised test host')
-  const changed = page.waitForResponse((r) => r.url() === path)
-  await click('保存')
-  expect(await (await changed).json()).toEqual({ items: [] })
-  await click('OpenSSH PTY')
+  // Change the real asset in another page. A stale workbench must reject
+  // a manual retry during preflight, before requesting a replacement ticket.
+  const editor = await page.context().newPage()
+  editor.setDefaultTimeout(12000)
+  try {
+    await editor.goto(origin)
+    await editor.getByRole('button', { name: '编辑', exact: true }).click()
+    await editor.getByLabel('设备名称').fill('Revised test host')
+    const changed = editor.waitForResponse((r) => r.url() === path)
+    await editor.getByRole('button', { name: '保存', exact: true }).click()
+    expect(await (await changed).json()).toEqual({ items: [] })
+  } finally {
+    await editor.close()
+  }
+  await page.bringToFront()
+  const denied = page.waitForResponse((r) => r.url() === path)
   await click('重新连接')
+  expect(await (await denied).json()).toEqual({ items: [] })
   await expect(pane.getByRole('alert')).toContainText('授权已变更')
+  // Once the catalog is current the same tab must explain the stale
+  // approval without offering the user another futile retry.
+  const refreshed = page.waitForResponse((r) => r.url() === path)
+  await click('刷新列表')
+  expect(await (await refreshed).json()).toEqual({ items: [] })
+  await expect(pane.getByRole('alert')).toContainText('主机信任的授权已变更')
+  await expect(button('重新连接')).toHaveCount(0)
   await click('OpenSSH PTY 2')
   await expect(pane.getByRole('status')).toHaveText('已撤销授权')
   await expect(button('重新连接')).toHaveCount(0)

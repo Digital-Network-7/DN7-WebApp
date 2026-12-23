@@ -7,3 +7,4 @@ public
 tests/contract-v1.json
 tests/agent-v1.json
 tests/transfer-v1.json
+tests/host-keys-v1.json

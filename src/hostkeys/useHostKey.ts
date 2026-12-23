@@ -66,9 +66,11 @@ export function useHostKey(
       void readKey(owner.session, owner, stop.signal)
         .then((key) => {
           if (stop.signal.aborted) return
+          // An enrolled device may disappear from the current operator
+          // assignment. It cannot silently return to optional review.
+          const known = seen.get(owner.device.id)
+          if (known && (!key || !follows(known, key))) throw new ApiProblem('version_conflict')
           if (key) {
-            const known = seen.get(owner.device.id)
-            if (known && !follows(known, key)) throw new ApiProblem('version_conflict')
             seen.set(owner.device.id, key)
             if (key.state !== 'trusted') block(owner.device.id)
           }
