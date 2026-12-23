@@ -187,9 +187,13 @@ Chromium 仅在本次测试进程中固定临时公钥。Firefox 使用 PATH 中
 
 沿用计量联调环境，使用[支持复核的 Server](https://github.com/Digital-Network-7/DN7-Server/blob/3b55d1f90dde8b152de7ce9f72a14bb639e17f2aaee6f65b863a606f87c8793e/docs/host-keys.zh-CN.md) 和支持 `--host-keys` 的 Relay 联调脚本。运行 `npm run e2e:host-keys`，再用 `DN7_BROWSER=firefox` 复测。[生产构建联调](tools/verify-host-keys.mjs)独立核对页面与临时 OpenSSH 主机的指纹，确认后刷新页面并检查没有自动申请票据。手动打开终端，连接期间撤回信任并验证断开，重新确认后手动下载 SFTP 文件，逐字节比对。另一个页面在重连前暂停，首页面撤回并重新确认同一指纹后，旧标签仍须在申请新票前停下。
 
+### 验证跨浏览器退出
+
+沿用计量联调环境，使用[支持账户安全的 Server](https://github.com/Digital-Network-7/DN7-Server/blob/e2791c1b9a1e8fd2f68ed12df8229bc9de69944c349572c73193708057488dbf/docs/api.zh-CN.md#登录记录与修改密码)。运行 `npm run e2e:logins`，再用 `DN7_BROWSER=firefox` 复测。[真实登录测试](tools/verify-logins.mjs)用两个相互独立的浏览器配置登录同一个临时账户，各打开一条终端。分别验证单个撤销和批量退出保留发起端的终端，改密使两边均退出。最后用新密码再次登录，选择原设备并用 SFTP 下载和核对文件。
+
 ### 持续集成
 
-独立 Linux 作业[固定 Server 和 Relay 的公开提交](scripts/ci-stack.sh)，分别校验各自的 Core 锁，并使用冻结的 Cargo 依赖进行构建。[浏览器检查](scripts/ci-browser.sh)独立构建预览包，在短时回环环境中运行真实账户、工作台、多标签终端、快捷指令、文件、流量计量和主机密钥复核联调。Firefox 使用隔离的 NSS 配置文件。作业不会公开浏览器凭据、截图、终端输出或追踪文件。如需排查失败，请在本地使用相同提交和上方命令复现。
+独立 Linux 作业[固定 Server 和 Relay 的公开提交](scripts/ci-stack.sh)，分别校验各自的 Core 锁，并使用冻结的 Cargo 依赖进行构建。[浏览器检查](scripts/ci-browser.sh)独立构建预览包，在短时回环环境中运行真实账户、工作台、多标签终端、快捷指令、文件、流量计量、主机密钥复核和账户安全联调。Firefox 使用隔离的 NSS 配置文件。作业不会公开浏览器凭据、截图、终端输出或追踪文件。如需排查失败，请在本地使用相同提交和上方命令复现。
 
 ## Agent 替换与撤销联调
 

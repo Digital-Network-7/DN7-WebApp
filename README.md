@@ -187,9 +187,13 @@ The [metering test](tools/verify-usage.mjs) starts with an empty month. It count
 
 Use the metered test environment with the [Server review option](https://github.com/Digital-Network-7/DN7-Server/blob/3b55d1f90dde8b152de7ce9f72a14bb639e17f2aaee6f65b863a606f87c8793e/docs/host-keys.md) and a Relay test fixture supporting `--host-keys`. Run `npm run e2e:host-keys` and repeat with `DN7_BROWSER=firefox`. The [production build exercise](tools/verify-host-keys.mjs) compares the displayed fingerprint against the disposable OpenSSH host, confirms the decision, reloads the page and checks that no ticket was requested. It then opens a real PTY, withdraws trust while connected, confirms closure and requires a new decision for a byte-checked SFTP download. A second page pauses a reconnect. Revoking and reapproving the same key on the first page must still stop that retry before a ticket is requested.
 
+### Check browser login retirement
+
+Use the same metered environment with a [Server that supports account security](https://github.com/Digital-Network-7/DN7-Server/blob/e2791c1b9a1e8fd2f68ed12df8229bc9de69944c349572c73193708057488dbf/docs/api.md#browser-logins-and-password-changes). Run `npm run e2e:logins` and repeat with `DN7_BROWSER=firefox`. The [live test](tools/verify-logins.mjs) signs in with two independent browser profiles, opens a PTY in each and verifies that individual and bulk revocation leave the initiating terminal usable. Changing the password ends both sessions. The owner signs in with the new password, opens the original device and downloads a known file over SFTP.
+
 ### Continuous integration
 
-A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) build the preview bundle and run the live account, workspace, multi-tab, snippet, file, traffic accounting and host key suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.
+A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) build the preview bundle and run the live account, workspace, multi-tab, snippet, file, traffic accounting, host key and login management suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.
 
 ## Test Agent replacement and revocation
 

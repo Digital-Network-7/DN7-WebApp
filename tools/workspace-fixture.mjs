@@ -1,7 +1,7 @@
 // Each launch builds the standard workbench into a private scratch directory.
 // All trust is scoped to the child browser process or its disposable profile.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { firefox, expect } from '@playwright/test'
@@ -84,8 +84,8 @@ function signedCredentials(scratch) {
   return { key: readFileSync(key), cert: readFileSync(cert) }
 }
 async function isolatedFirefox(scratch, directory, files, run) {
-  const profile = join(scratch, 'profile')
-  mkdirSync(profile, { mode: 0o700 })
+  // Each browser gets an isolated NSS database and cookie jar.
+  const profile = mkdtempSync(join(scratch, 'profile-'))
   const tool = process.env.DN7_NSS_CERTUTIL || 'certutil'
   const db = ['-d', 'sql:' + profile]
   command(tool, ['-N', ...db, '--empty-password'])
@@ -153,11 +153,13 @@ export async function withWorkspace(
         logLevel: 'warn',
       })
       try {
-        const run = (page) => exercise(page, account)
-        if (useFirefox) return await isolatedFirefox(scratch, directory, files, run)
-        const pins = [certPin(https.cert), certPin(readFileSync(join(directory, 'terminal.der')))]
-        if (files) pins.push(certPin(readFileSync(join(directory, 'transfer.der'))))
-        await withBrowser(pins, run)
+        const pins = useFirefox
+          ? []
+          : [certPin(https.cert), certPin(readFileSync(join(directory, 'terminal.der')))]
+        if (!useFirefox && files) pins.push(certPin(readFileSync(join(directory, 'transfer.der'))))
+        const launch = (run) =>
+          useFirefox ? isolatedFirefox(scratch, directory, files, run) : withBrowser(pins, run)
+        await launch((page) => exercise(page, account, launch))
       } finally {
         await site.close()
       }

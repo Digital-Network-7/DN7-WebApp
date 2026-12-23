@@ -23,7 +23,7 @@ build_project() (
     sh scripts/core.sh check
     cargo build --frozen "$@"
 )
-build_project DN7-Server 8c42d28360550d08948603475c96fc9c438df26e9bc11a479765be1904269a38 --bin dn7-server
+build_project DN7-Server e2791c1b9a1e8fd2f68ed12df8229bc9de69944c349572c73193708057488dbf --bin dn7-server
 build_project DN7-Relay 4557abdf0c4d8d5b0275f24d7835cf237efeb4bca7d2dce25880f786412eae95 -p dn7-relay -p dn7-relay-lab --bins
 printf 'DN7_RELAY_BIN_DIR=%s/debug\n' "$CARGO_TARGET_DIR" >>"$GITHUB_ENV"
 printf 'DN7_LIVE_SERVER=%s/debug/dn7-server\n' "$CARGO_TARGET_DIR" >>"$GITHUB_ENV"

@@ -28,3 +28,6 @@ run_suite e2e:usage firefox
 
 run_suite e2e:host-keys chromium
 run_suite e2e:host-keys firefox
+
+run_suite e2e:logins chromium
+run_suite e2e:logins firefox
