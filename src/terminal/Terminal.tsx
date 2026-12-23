@@ -52,6 +52,9 @@ export default function Terminal({
     const term = new Xterm({
       disableStdin: true,
       scrollback: 3000,
+      // A PTY may stay silent across SIGWINCH. Let xterm wrap the active
+      // line too, so narrowing a hidden tab cannot clip the prompt.
+      reflowCursorLine: true,
       cursorBlink: true,
       cursorStyle: 'block',
       allowProposedApi: false,

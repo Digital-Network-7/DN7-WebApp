@@ -119,7 +119,17 @@ async function exercise(page, account) {
   await click('Ctrl+C')
   await expect(rows).toContainText('SIGINT')
   await click('OpenSSH PTY')
+  // The test PTY appends its prompt directly to a 1 MiB unbroken line.
+  // It never redraws it on SIGWINCH. Check the tail after reflow in both
+  // directions, then verify that the same session remains interactive.
   await expect(rows).toContainText('dn7$')
+  await narrow(1024, 700)
+  await expect(rows).toContainText('dn7$')
+  await narrow(320, 550)
+  await expect(rows).toContainText('dn7$')
+  await run('help')
+  await expect(rows).toContainText('stty size | unicode')
+  await narrow(390, 780)
   await run('exit')
   await expect(pane.getByRole('status')).toContainText('退出码 7')
   await expect(button('重新连接')).toBeVisible()
