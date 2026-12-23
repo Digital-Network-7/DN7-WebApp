@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ApiProblem, verifySession } from '../api/client'
+import { reselect } from './actions'
 import type { Catalog, Device, Session } from '../api/models'
 import type { Launch } from './Tabs'
 import { endpoint } from '../workspace/util'
@@ -16,6 +18,18 @@ export function useBindings(
   signOut: (expired: boolean) => void,
 ) {
   const [data, setData] = useState<Bindings | null>(null)
+  // A granted tab outlives its discovery request and the reconnect button.
+  // Expiration must still close this workspace, never a later login.
+  const ownerSession = useRef<Session | undefined>(undefined)
+  useEffect(() => {
+    ownerSession.current = session
+    return () => {
+      ownerSession.current = undefined
+    }
+  }, [session])
+  const expired = useCallback(() => {
+    if (ownerSession.current === session) signOut(true)
+  }, [session, signOut])
 
   useEffect(() => {
     if (!catalog || !endpoints?.trim()) return
@@ -24,9 +38,7 @@ export function useBindings(
     async function load() {
       const [{ Gateway }, { policy }] = await Promise.all([import('./gateway'), import('./wire')])
       const permits = policy(endpoints!, window.location.hostname)
-      const authority = new Gateway(session.csrf_token, () => {
-        if (!stale) signOut(true)
-      })
+      const authority = new Gateway(session.csrf_token, expired)
       const grants = await authority.capabilities()
       if (stale) return
       const links = new Map<string, Launch>()
@@ -49,6 +61,7 @@ export function useBindings(
           subtitle: profile.username + '@' + endpoint(device),
           deviceId: device.id,
           identityId: profile.id,
+          approval: grant,
           endpoint: grant.relay_url,
           permits,
           authority,
@@ -62,9 +75,37 @@ export function useBindings(
     return () => {
       stale = true
     }
-  }, [session, catalog, signOut])
+  }, [session, catalog, expired])
 
+  async function reconnect(source: Launch, stop: AbortSignal): Promise<Launch> {
+    const { approval, permits } = source
+    if (!approval) throw new ApiProblem('session_denied')
+    const { Gateway } = await import('./gateway')
+    stop.throwIfAborted()
+    const authority = new Gateway(session.csrf_token, expired)
+    const grants = await authority.capabilities(stop)
+    const endpoint = reselect(approval, grants, permits)
+    if (!endpoint) throw new ApiProblem('session_denied')
+    try {
+      await verifySession(session, stop)
+    } catch (error) {
+      if (!stop.aborted && error instanceof ApiProblem && error.isExpired) expired()
+      throw error
+    }
+    stop.throwIfAborted()
+    return {
+      title: source.title,
+      subtitle: source.subtitle,
+      deviceId: source.deviceId,
+      identityId: source.identityId,
+      approval,
+      endpoint,
+      permits,
+      authority,
+    }
+  }
   return {
+    reconnect,
     failed: data?.owner === catalog && data?.failed,
     candidate: (device: Device) =>
       data?.owner === catalog ? data?.links.get(device.id) : undefined,

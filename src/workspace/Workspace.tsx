@@ -475,7 +475,11 @@ export function Workspace({ session, signOut }: Props) {
             )}
           </Problem>
         )}
-        <Terminals tabs={tabs} openLibrary={(target) => setLibrary({ target })} />
+        <Terminals
+          tabs={tabs}
+          reconnect={bindings.reconnect}
+          openLibrary={(target) => setLibrary({ target })}
+        />
         {tabs.active ? null : agent ? (
           <AgentDetails
             standby={agents.standby}

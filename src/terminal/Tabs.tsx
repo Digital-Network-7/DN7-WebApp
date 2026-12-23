@@ -3,6 +3,7 @@ import { SquareTerminal, X } from 'lucide-react'
 import { Busy, IconButton } from '../ui/common'
 import { useLocale } from '../ui/locale'
 import type { Destination } from '../snippets/model'
+import type { Approval } from './actions'
 import type { Authority } from './gateway'
 import type { Dimensions } from './wire'
 import './tabs.css'
@@ -12,13 +13,17 @@ export interface Launch {
   subtitle: string
   deviceId: string
   identityId: string
+  approval?: Approval
   authority: Authority
   endpoint: string
   permits: (raw: string) => boolean
 }
 export interface Tab extends Launch {
   id: string
+  ordinal: number
+  label: string
 }
+export type Reconnect = (source: Launch, stop: AbortSignal) => Promise<Launch>
 export type Actions = {
   resize: (size: Dimensions | null) => void
   revoke: () => Promise<void>
@@ -31,7 +36,15 @@ export function useTabs() {
   const [active, setActive] = useState<string | null>(null)
   function open(launch: Launch) {
     const id = crypto.randomUUID()
-    setItems((existing) => [...existing, { ...launch, id }])
+    setItems((existing) => {
+      const ordinal =
+        existing.reduce(
+          (latest, tab) => (tab.title === launch.title ? Math.max(latest, tab.ordinal) : latest),
+          0,
+        ) + 1
+      const label = ordinal === 1 ? launch.title : launch.title + ' ' + ordinal
+      return [...existing, { ...launch, id, ordinal, label }]
+    })
     setActive(id)
   }
   function remove(id: string) {
@@ -48,10 +61,17 @@ export function TabList({ tabs }: { tabs: Tabs }) {
   const { t } = useLocale()
   const strip = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    strip.current
-      ?.querySelector('[aria-pressed=true]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [tabs.active])
+    const el = strip.current
+    if (!el) return
+    const current = el.querySelector<HTMLElement>('.terminal-tab.current')
+    if (!current) return
+    const reveal = () => current.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const observer = new ResizeObserver(reveal)
+    observer.observe(el)
+    observer.observe(current)
+    reveal()
+    return () => observer.disconnect()
+  }, [tabs.active, tabs.items])
   if (!tabs.items.length) return null
   return (
     <div className="tab-strip" ref={strip} role="group" aria-label={t('终端标签', 'Terminal tabs')}>
@@ -65,9 +85,10 @@ export function TabList({ tabs }: { tabs: Tabs }) {
           >
             <SquareTerminal size={16} />
             <span>{tab.title}</span>
+            {tab.ordinal > 1 && <small>{' ' + tab.ordinal}</small>}
           </button>
           <IconButton
-            label={t('关闭终端 ', 'Close terminal ') + tab.title}
+            label={t('关闭终端 ', 'Close terminal ') + tab.label}
             action={() => tabs.remove(tab.id)}
           >
             <X size={13} />
@@ -82,10 +103,12 @@ export function Terminals({
   tabs,
   initialSize,
   openLibrary,
+  reconnect,
   extra,
 }: {
   tabs: Tabs
   initialSize?: Dimensions
+  reconnect?: Reconnect
   openLibrary?: (target: Destination) => void
   extra?: ExtraControls
 }) {
@@ -99,6 +122,8 @@ export function Terminals({
             initial={initialSize}
             extra={extra}
             openLibrary={openLibrary}
+            reconnect={reconnect}
+            onOpen={tabs.open}
           />
         </Suspense>
       ))}

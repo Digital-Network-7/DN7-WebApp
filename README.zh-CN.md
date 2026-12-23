@@ -42,6 +42,10 @@ npm run dev
 
 本地保留[终端](tests/contract-v1.json)、[Agent](tests/agent-v1.json) 和[文件任务](tests/transfer-v1.json)的 V1 原始 JSON 文本，含格式错误的反例。执行 `npm run sync:core -- ../DN7-Core`，可从[脚本](scripts/sync-core.mjs)校验的指定提交重新生成。
 
+重复连接同一设备时，标签会带有不同编号。窄屏下，活动会话保持在可滚动的独立标签行内。就绪后，触控按键栏提供 Esc、Tab、方向键和 Ctrl+C。
+
+正常退出或连接中断后，可选择 **重新连接**。客户端会重新读取许可，核对原设备、身份及版本，并复核当前登录账户。核对期间切换标签或页面会取消请求。通过后打开独立授权的新标签，原标签保留供查阅，不会重放任何输入。已撤销、被拒绝、结果未确认或授权不匹配时不能通过此入口重连。
+
 ## 个人快捷指令
 
 点击侧栏的 **快捷指令** 搜索、编辑或删除自己的记录。服务器以可读文本保存内容，请勿保存任何凭据或敏感信息。每个账户最多保存 500 条。名称长度为 1–80 个字符，正文限单行非空文本，最多 2048 个 UTF-8 字节。控制符、换行符、格式控制符和默认可忽略的 Unicode 字符都会被拒绝。
@@ -120,7 +124,11 @@ DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug npm run e2e:workspace
 
 若 Relay 的 `tools/lab/integrated.py` 位于其他目录，用 `DN7_INTEGRATED_FIXTURE` 指定路径。测试结束后自动清理一次性凭据与临时构建。保存在 `test-results/workspace.png` 的截图可能包含系统用户名，仅供本机验收。
 
-## 验证明示确认的粘贴
+## 验证多标签终端
+
+使用同一工作台联调环境和环境变量，准备文件服务以核验窄屏工具栏。执行 `npm run e2e:tabs`，按下文配置 NSS 后再加上 `DN7_BROWSER=firefox` 复测。[测试脚本](tools/verify-tabs.mjs)覆盖后台 1 MiB 连续输出与累计回执、前台中文输入与触控按键、模拟键盘占用空间的窄视口、取消重连、独立授权和撤销。测试仅在内存保留计数，丢弃载荷内容。
+
+## 验证粘贴确认
 
 使用上面的[工作台联调环境](tools/workspace-fixture.mjs)和相同环境变量，运行 `npm run e2e:snippets`。按下一节配置 NSS 后，加上 `DN7_BROWSER=firefox` 复测。[测试脚本](tools/verify-snippets.mjs)在受限 PTY 上验证取消、字节完全一致、单独按回车和核对期间撤销权限。只使用合成测试文本。
 
@@ -141,7 +149,7 @@ Chromium 仅在本次测试进程中固定临时公钥。Firefox 使用 PATH 中
 
 ### 持续集成
 
-独立 Linux 作业[固定 Server 和 Relay 的公开提交](scripts/ci-stack.sh)，分别校验各自的 Core 锁，并使用冻结的 Cargo 依赖进行构建。[浏览器检查](scripts/ci-browser.sh)在短时回环环境中运行真实账户、工作台、快捷指令和文件联调。Firefox 使用隔离的 NSS 配置文件。作业不会公开浏览器凭据、截图、终端输出或追踪文件。如需排查失败，请在本地使用相同提交和上方命令复现。
+独立 Linux 作业[固定 Server 和 Relay 的公开提交](scripts/ci-stack.sh)，分别校验各自的 Core 锁，并使用冻结的 Cargo 依赖进行构建。[浏览器检查](scripts/ci-browser.sh)独立构建预览包，在短时回环环境中运行真实账户、工作台、多标签终端、快捷指令和文件联调。Firefox 使用隔离的 NSS 配置文件。作业不会公开浏览器凭据、截图、终端输出或追踪文件。如需排查失败，请在本地使用相同提交和上方命令复现。
 
 ## Agent 替换与撤销联调
 

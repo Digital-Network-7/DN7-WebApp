@@ -125,7 +125,141 @@
   .terminal-tab > button > span {
     max-width: 92px;
   }
-  .toolbar:has(.tab-strip) .active-tab span {
+}
+.stage {
+  container: workbench / inline-size;
+}
+.status-bar .badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.terminal-tab > button:first-child {
+  min-width: 0;
+}
+.terminal-tab small {
+  flex: none;
+  display: inline-flex;
+  justify-content: center;
+  border-radius: 4px;
+  min-width: 17px;
+  padding: 1px 4px;
+  font-size: 11px;
+  background: var(--soft);
+}
+.terminal-tab.current small {
+  color: var(--blue);
+  background: var(--tint);
+}
+.terminal-reconnect {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  color: var(--sub);
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+  background: var(--back);
+}
+.terminal-reconnect button {
+  flex: none;
+}
+.terminal-keys {
+  display: none;
+  padding: 4px 2px;
+  gap: 2px;
+  border-top: 1px solid var(--line);
+  background: var(--back);
+  grid-template-columns: repeat(2, 1fr) repeat(4, 0.9fr) 1.55fr;
+}
+.terminal-keys button {
+  min-width: 0;
+  height: 37px;
+  padding: 0;
+  font-size: 12px;
+  font-family: var(--mono);
+  font-weight: 500;
+  color: var(--ink);
+  touch-action: manipulation;
+}
+.terminal-keys button:hover,
+.terminal-keys button:active {
+  background: var(--hover);
+}
+.terminal-keys button:focus-visible {
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .terminal-keys {
+    display: grid;
+  }
+}
+@container workbench (max-width:620px) {
+  .toolbar:has(.tab-strip) {
+    height: auto;
+    padding-inline: 6px;
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+  .toolbar:has(.tab-strip) .active-tab {
+    flex: 1 1 0;
+    height: 44px;
+    max-width: none;
+    min-width: 0;
+    padding-inline: 9px;
+    justify-content: flex-start;
+    margin: 0;
+  }
+  .toolbar:has(.tab-strip) > .space {
     display: none;
+  }
+  .tab-strip {
+    order: 5;
+    height: 43px;
+    flex: 1 0 100%;
+    border-top: 1px solid var(--line);
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+  .terminal-tab {
+    max-width: min(210px, 50%);
+    gap: 4px;
+    padding: 0 2px 0 7px;
+  }
+  .terminal-tab > button:first-child {
+    gap: 5px;
+  }
+  .terminal-tab > button > span {
+    max-width: 120px;
+  }
+  .terminal-tab > .icon {
+    width: 32px;
+    height: 32px;
+  }
+  .terminal-keys {
+    display: grid;
+  }
+  .terminal-reconnect {
+    padding: 9px;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .terminal-reconnect .secondary {
+    padding: 7px 9px;
+  }
+}
+@media (max-height: 460px) {
+  .stage:has(.shell-session:not([hidden])) .status-bar {
+    display: none;
+  }
+  .terminal-keys button {
+    height: 31px;
+  }
+  .session-state {
+    padding-block: 2px;
+    min-height: 34px;
+  }
+  .shell-surface {
+    padding-block: 3px;
   }
 }

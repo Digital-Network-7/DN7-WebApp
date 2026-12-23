@@ -8,24 +8,37 @@ import { validText, type Destination } from '../snippets/model'
 import { Busy, Problem, IconButton } from '../ui/common'
 import { Stream, type Phase } from './stream'
 import { issueText, phaseText } from './messages'
-import type { Actions, ExtraControls, Tab } from './Tabs'
+import { keyBytes, mayReconnect, type TouchKey } from './actions'
+import { Reopen, TouchKeys } from './Controls'
+import type { Actions, ExtraControls, Tab, Launch, Reconnect } from './Tabs'
 import type { Dimensions } from './wire'
 
 interface Props {
   tab: Tab
   active: boolean
+  reconnect?: Reconnect
+  onOpen: (launch: Launch) => void
   initial?: Dimensions
   extra?: ExtraControls
   openLibrary?: (target: Destination) => void
 }
 interface Runtime extends Actions {
   signal: AbortSignal
+  key: (value: TouchKey) => void
   paste: (text: string) => boolean
   close: () => void
   focus: () => void
 }
 const encoder = new TextEncoder()
-export default function Terminal({ tab, active, initial, extra, openLibrary }: Props) {
+export default function Terminal({
+  tab,
+  active,
+  initial,
+  extra,
+  openLibrary,
+  reconnect,
+  onOpen,
+}: Props) {
   const { t } = useLocale()
   const container = useRef<HTMLDivElement>(null)
   const runtime = useRef<Runtime | null>(null)
@@ -108,6 +121,18 @@ export default function Terminal({ tab, active, initial, extra, openLibrary }: P
     observer.observe(el)
     runtime.current = {
       signal: lifetime.signal,
+      key: (value) => {
+        if (
+          stopped ||
+          document.hidden ||
+          lifetime.signal.aborted ||
+          el.closest('[hidden]') ||
+          !el.clientWidth
+        )
+          return
+        if (stream.input(encoder.encode(keyBytes(value, term.modes.applicationCursorKeysMode))))
+          term.focus()
+      },
       // Send exactly the reviewed UTF-8 bytes. Never append Return, escape
       // sequences or xterm bracketed-paste control bytes.
       paste: (text) =>
@@ -157,7 +182,7 @@ export default function Terminal({ tab, active, initial, extra, openLibrary }: P
     const target = runtime.current
     if (!target || !active || phase.kind !== 'active' || !openLibrary) return
     openLibrary({
-      title: tab.title,
+      title: tab.label,
       subtitle: tab.subtitle,
       tab: tab.id,
       signal: target.signal,
@@ -181,7 +206,7 @@ export default function Terminal({ tab, active, initial, extra, openLibrary }: P
   const warning =
     phase.kind === 'failed' ? phase.issue : phase.kind === 'active' ? phase.warning : null
   return (
-    <section className="shell-session" hidden={!active} aria-label={tab.title}>
+    <section className="shell-session" hidden={!active} aria-label={tab.label}>
       <div className="session-state">
         <LockKeyhole size={15} />
         <code>{tab.subtitle}</code>
@@ -216,6 +241,10 @@ export default function Terminal({ tab, active, initial, extra, openLibrary }: P
       <div className="shell-surface">
         <div className="pty" ref={container} />
       </div>
+      {active && phase.kind === 'active' && <TouchKeys send={(key) => runtime.current?.key(key)} />}
+      {active && tab.approval && reconnect && mayReconnect(phase) && (
+        <Reopen tab={tab} reconnect={reconnect} open={onOpen} />
+      )}
       {phase.kind === 'active' && extra && runtime.current && extra(runtime.current)}
     </section>
   )

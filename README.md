@@ -42,6 +42,10 @@ Each new tab requests a distinct grant. Only after the assigned Relay acknowledg
 
 The [terminal](tests/contract-v1.json), [Agent](tests/agent-v1.json) and [file task](tests/transfer-v1.json) fixtures preserve the original JSON text, including malformed examples. Run `npm run sync:core -- ../DN7-Core` to regenerate them from the exact commit verified by the [sync script](scripts/sync-core.mjs).
 
+Repeated connections receive distinct tab numbers. On a narrow screen, the active session stays visible in a separate, scrollable tab row. A touch bar provides Escape, Tab, arrows and Ctrl+C after the terminal is ready.
+
+After a normal exit or interruption, **Reconnect** checks the original device and identity versions against fresh permissions and rechecks the signed-in account. Switching away during this check cancels the request. Success opens a new tab with its own grant and empty input history. The earlier terminal remains available for reading. Revoked, denied, uncertain or mismatched connections cannot use this shortcut.
+
 ## Personal snippets
 
 Use **Snippets** on the left to search, edit or remove your own entries. The server stores readable text. Keep credentials and sensitive material out of the library. Each account can save up to 500 entries, each with a name of 1–80 characters and one nonblank line of at most 2048 UTF-8 bytes. Control characters, hard line breaks, formatting controls and default-ignorable Unicode characters are rejected.
@@ -120,6 +124,10 @@ DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug npm run e2e:workspace
 
 Override `DN7_INTEGRATED_FIXTURE` to select a different location for Relay's `tools/lab/integrated.py`. The runner removes private credentials and the test build on exit. The local screenshot in `test-results/workspace.png` can include the operating system username. Keep it private.
 
+## Test multiple terminal tabs
+
+Use the same workspace fixture and environment variables, including file support for the narrow toolbar test. Run `npm run e2e:tabs` and repeat with `DN7_BROWSER=firefox` and NSS configured as below. The [test](tools/verify-tabs.mjs) verifies cumulative acknowledgments while one session produces 1 MiB in the background, UTF-8 and touch controls in the foreground, keyboard-sized viewports, canceled reconnects, independent grants and revocation. It keeps counters in memory and discards payloads.
+
 ## Test an explicit paste
 
 Use the [workspace fixture](tools/workspace-fixture.mjs) and the same environment variables as above. Run `npm run e2e:snippets`, then repeat with `DN7_BROWSER=firefox` and NSS configured as below. The [test](tools/verify-snippets.mjs) opens a restricted PTY and checks cancellation, exact bytes, separate keyboard execution and revocation during confirmation. Only synthetic text is used.
@@ -141,7 +149,7 @@ The [live suite](tools/verify-files.mjs) opens SSH and SFTP together, verifies U
 
 ### Continuous integration
 
-A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) run the live account, workspace, snippet and file suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.
+A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) build the preview bundle and run the live account, workspace, multi-tab, snippet and file suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.
 
 ## Test Agent replacement and revocation
 
