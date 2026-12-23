@@ -198,7 +198,7 @@ export default function Terminal({
             runtime.current === target &&
             !document.hidden &&
             container.current?.clientWidth &&
-            !document.querySelector('dialog[open]')
+            !document.querySelector('dialog:modal')
           )
             target.focus()
         })

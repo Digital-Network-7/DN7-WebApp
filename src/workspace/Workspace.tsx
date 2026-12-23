@@ -533,7 +533,7 @@ export function Workspace({ session, signOut }: Props) {
             </div>
           }
         >
-          <FileDock {...files} />
+          <FileDock {...files} modalOpen={modalOpen} />
         </Suspense>
       )}
       {library && (

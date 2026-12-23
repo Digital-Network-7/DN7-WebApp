@@ -9,15 +9,17 @@ import './files.css'
 
 const small = '(max-width: 1200px)'
 interface Props {
+  modalOpen: boolean
   queue: FileQueue
   state: ReturnType<FileQueue['snapshot']>
 }
 
-export default function Dock({ queue, state }: Props) {
+export default function Dock({ queue, state, modalOpen }: Props) {
   const { t } = useLocale()
   const [overlay, setOverlay] = useState(() => window.matchMedia(small).matches)
   const dialog = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const deferred = overlay && modalOpen
   const focus = state.focus
   const target = queue.access
   const browser = state.view === 'browser' && !!focus
@@ -29,22 +31,28 @@ export default function Dock({ queue, state }: Props) {
     return () => query.removeEventListener('change', change)
   }, [])
   useLayoutEffect(() => {
+    // Keep one dialog and one form across breakpoints. A new modal must
+    // not cover a workspace dialog that is already handling user input.
+    if (deferred) return
     const previous = document.activeElement
-    const modal = dialog.current
+    const modal = dialog.current!
     const element = panel.current
-    modal?.showModal()
-    element?.focus({ preventScroll: true })
+    if (overlay) modal.showModal()
+    // show() runs dialog autofocus and can clear focus in another active
+    // modal when going back to desktop. Open the non-modal dock in place.
+    else modal.open = true
+    if (overlay || !document.querySelector('dialog:modal')) element?.focus({ preventScroll: true })
     return () => {
       const active = document.activeElement
-      modal?.close()
+      modal.close()
       if (
         previous instanceof HTMLElement &&
         previous.isConnected &&
-        (modal || element?.contains(active))
+        (overlay || element?.contains(active))
       )
         previous.focus({ preventScroll: true })
     }
-  }, [overlay])
+  }, [overlay, deferred])
   const content = (
     <div
       className="file-panel"
@@ -99,9 +107,9 @@ export default function Dock({ queue, state }: Props) {
       </div>
     </div>
   )
-  return overlay ? (
+  return (
     <dialog
-      className="file-overlay"
+      className={overlay ? 'file-overlay' : 'file-dock'}
       aria-label={title}
       ref={dialog}
       onCancel={(e) => {
@@ -111,9 +119,5 @@ export default function Dock({ queue, state }: Props) {
     >
       {content}
     </dialog>
-  ) : (
-    <aside className="file-dock" aria-label={title}>
-      {content}
-    </aside>
   )
 }

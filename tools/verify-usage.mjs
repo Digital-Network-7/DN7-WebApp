@@ -101,6 +101,13 @@ async function exercise(page, account) {
   await roundTrip(page, 'usage.bin', file)
   await settle(page, io, file.length)
   await expect(page.locator('.usage-ratio meter')).toHaveAttribute('aria-valuetext', '100%')
+  await page.setViewportSize({ width: 390, height: 920 })
+  await expect(page.locator('.file-overlay:not([open])')).toHaveCount(1)
+  await expect(page.locator('.account-dialog:modal')).toBeVisible()
+  await page.locator('.usage-exact summary').click()
+  await expect(page.locator('.usage-exact code').first()).toBeHidden()
+  await page.locator('.usage-exact summary').click()
+  await expect(page.locator('.usage-exact code').last()).toHaveText('0 B')
   expect(io.channels).toBe(1)
   process.stdout.write(
     'Verified empty usage, PTY and SFTP payload totals, high-speed ceiling and release of reservations\n',

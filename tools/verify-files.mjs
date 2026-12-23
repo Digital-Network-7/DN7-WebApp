@@ -195,12 +195,16 @@ async function exercise(page, account) {
   await refresh(page)
   await expect(button(page, '下载 块.bin')).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
+  // The desktop dock is a non-modal dialog. Wait for the actual
+  // transition before pressing Escape so it reaches the mobile drawer.
+  await expect(page.locator('dialog.file-overlay:modal')).toBeVisible()
   await expect(page.getByRole('dialog', { name: '文件与传输' })).toBeVisible()
   if (!process.env.CI)
     await page
       .locator('.file-panel')
       .screenshot({ path: 'test-results/files-mobile-' + browser + '.png' })
   await page.keyboard.press('Escape')
+  await expect(page.locator('.file-panel')).toHaveCount(0)
   await verify()
   await click(page, /^账户 /)
   await click(page, '退出登录')

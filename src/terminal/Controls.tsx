@@ -81,7 +81,7 @@ export function Reopen({ tab, reconnect, open }: Props) {
         !check.signal.aborted &&
         !document.hidden &&
         trigger.current?.getClientRects().length &&
-        !document.querySelector('dialog[open]')
+        !document.querySelector('dialog:modal')
       )
         open(launch)
     } catch (e) {

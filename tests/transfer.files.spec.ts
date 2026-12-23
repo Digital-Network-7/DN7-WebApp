@@ -276,6 +276,59 @@ test('revokes a stale in-flight transfer when the catalog version changes', asyn
     release()
   }
 })
+test('keeps an active account modal above the file drawer and preserves an upload draft', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.route('**/api/v1/account/membership', (r) =>
+    r.fulfill({ status: 404, json: { error: { code: 'not_found' } } }),
+  )
+  const { api } = await fixture(page, ['upload'])
+  await click(page, 'SFTP')
+  await select(page, 'draft.bin')
+  const draft = page.getByLabel('上传目标路径')
+  await draft.fill('project/reviewed.bin')
+  await click(page, '账户 EX')
+  const account = page.locator('.account-dialog:modal')
+  await expect(account).toBeVisible()
+  for (const width of [390, 1201, 1200, 320]) {
+    await page.setViewportSize({ width, height: 640 })
+    await expect(page.locator('.file-overlay:modal')).toHaveCount(0)
+    await expect(
+      page.locator(width <= 1200 ? '.file-overlay:not([open])' : '.file-dock[open]'),
+    ).toHaveCount(1)
+    await expect(page.locator('dialog:modal')).toHaveCount(1)
+    await expect(account).toBeVisible()
+    await expect
+      .poll(() =>
+        account.evaluate((e) => [
+          e.ownerDocument.documentElement.clientWidth,
+          e.ownerDocument.activeElement?.closest('dialog')?.className ||
+            e.ownerDocument.activeElement?.tagName,
+        ]),
+      )
+      .toEqual([width, expect.stringContaining('account-dialog')])
+  }
+  await page.keyboard.press('Escape')
+  const drawer = page.locator('.file-overlay:modal')
+  await expect(drawer).toBeVisible()
+  await expect(draft).toHaveValue('project/reviewed.bin')
+  await expect(page.locator('.file-selected .file-name')).toHaveText('draft.bin')
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await expect(page.locator('.file-dock[open]')).toBeVisible()
+  await expect(page.locator('dialog:modal')).toHaveCount(0)
+  await expect(draft).toHaveValue('project/reviewed.bin')
+  expect(api.requests).toHaveLength(0)
+  await click(page, '确认上传')
+  await expect.poll(() => api.requests.length).toBe(1)
+  await expect(page.getByText('已完成')).toBeVisible()
+  expect(api.requests[0]).toMatchObject({
+    path: 'project/reviewed.bin',
+    operation: 'upload',
+    upload_bytes: '3',
+  })
+  expect(api.data).toEqual(['upload'])
+})
 test('uses an accessible narrow dialog, restores focus and permits a direct download only', async ({
   page,
 }) => {
