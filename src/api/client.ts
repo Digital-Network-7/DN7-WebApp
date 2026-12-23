@@ -44,13 +44,14 @@ type Mutation = {
   version?: number
 }
 const problemSchema = z.object({ error: z.object({ code: z.string() }) })
+const strictProblem = z.strictObject({ error: z.strictObject({ code: z.string() }) })
 
 export async function request<T>(
   path: string,
   result: z.ZodType<T>,
   mutation?: Mutation,
   signal?: AbortSignal,
-  strict?: { status: 200 | 201 | 204; limit?: number },
+  strict?: { status: 200 | 201 | 204; limit?: number; errors?: boolean },
 ): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (mutation?.csrf) headers.set('X-CSRF-Token', mutation.csrf)
@@ -69,6 +70,18 @@ export async function request<T>(
       response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() ===
       'application/json'
     if (!response.ok) {
+      // Some optional policies distinguish an explicit not_found from an
+      // unreadable response. A proxy's HTML 404 must never act as an opt-out.
+      if (strict?.errors) {
+        let code = 'invalid_response'
+        try {
+          code = decodeSnapshot(await readJSON(response, strict.limit), strictProblem, strict.limit)
+            .error.code
+        } catch {
+          // Retain the HTTP status so even a malformed 401 ends this session.
+        }
+        throw new ApiProblem(code, response.status)
+      }
       const problem = json ? problemSchema.safeParse(await response.json().catch(() => null)) : null
       throw new ApiProblem(
         problem?.success ? problem.data.error.code : 'unavailable',
