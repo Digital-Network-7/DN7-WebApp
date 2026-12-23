@@ -1,3 +1,5 @@
+import { HostKeyPanel } from '../hostkeys/HostKeyPanel'
+import { useHostKey } from '../hostkeys/useHostKey'
 import type { Destination } from '../snippets/model'
 import { usePlan } from '../account/usePlan'
 import { Account } from '../account/Account'
@@ -8,7 +10,7 @@ import { AgentDetails, AgentRows } from '../agent/Device'
 import type { AgentDevice, Binding } from '../agent/wire'
 import { useTabs, TabList, Terminals } from '../terminal/Tabs'
 import { useBindings } from '../terminal/useBindings'
-import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -271,9 +273,32 @@ export function Workspace({ session, signOut }: Props) {
   const files = useFiles(session, snapshot, signOut)
   const ssh = tabs.items.find((tab) => tab.id === tabs.active)
   const fileDevice = ssh?.deviceId ?? (isDevice && !agent ? d?.id : undefined)
-  const access = fileDevice ? files.state.links.get(fileDevice) : undefined
+  const inspected =
+    fileDevice && !refreshing && !error
+      ? records.devices.find((item) => item.id === fileDevice)
+      : undefined
+  const identity = inspected && records.identities.find((item) => item.id === inspected.identity_id)
+  const { invalidateDevice } = tabs
+  const { queue } = files
+  const block = useCallback(
+    (id: string) => {
+      invalidateDevice(id)
+      queue.invalidateDevice(id)
+    },
+    [invalidateDevice, queue],
+  )
+  const hostKey = useHostKey(session, inspected, identity, signOut, refresh, block)
+  const approved =
+    hostKey.permits &&
+    (!ssh ||
+      (ssh.approval &&
+        ssh.approval.device_version === inspected?.version &&
+        ssh.approval.identity_version === identity?.version &&
+        ssh.identityId === identity?.id))
+  const access = fileDevice && approved ? files.state.links.get(fileDevice) : undefined
   const activeFiles = files.state.jobs.filter((job) => job.active).length
-  const modalOpen = library !== null || accountOpen || dialog !== null || agentModal !== null
+  const modalOpen =
+    hostKey.dialog || library !== null || accountOpen || dialog !== null || agentModal !== null
   const currentLabel =
     agent?.device_name ??
     target?.item.name ??
@@ -477,7 +502,7 @@ export function Workspace({ session, signOut }: Props) {
         )}
         <Terminals
           tabs={tabs}
-          reconnect={bindings.reconnect}
+          reconnect={approved ? bindings.reconnect : undefined}
           openLibrary={(target) => setLibrary({ target })}
         />
         {tabs.active ? null : agent ? (
@@ -491,11 +516,12 @@ export function Workspace({ session, signOut }: Props) {
         ) : target ? (
           <Details
             target={target}
+            hostKey={<HostKeyPanel control={hostKey} />}
             catalog={records}
             show={setDialog}
             navigate={navigate}
             openFiles={access ? () => files.queue.open(access) : undefined}
-            openTerminal={candidate ? () => tabs.open(candidate) : undefined}
+            openTerminal={approved && candidate ? () => tabs.open(candidate) : undefined}
           />
         ) : snapshot ? (
           <Empty category={category} create={create} />

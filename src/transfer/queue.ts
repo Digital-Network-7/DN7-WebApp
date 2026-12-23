@@ -85,6 +85,30 @@ export class FileQueue {
     if (lost) listing?.cancel()
     for (const job of jobs) if (!current(job.target, catalog)) job.cancel()
   }
+  invalidateDevice(id: string) {
+    const { links, focus, listing, jobs, visible } = this.state
+    const selected = focus?.device_id === id
+    const matching = jobs.filter((job) => job.target.device_id === id)
+    if (!selected && !links.has(id) && !matching.length) return
+    const remaining = new Map(links)
+    remaining.delete(id)
+    // Drop staged bytes, retain uncertain outcomes for read-only reconciliation.
+    const retained = jobs.filter((job) => job.target.device_id !== id || !job.blob)
+    this.send({
+      jobs: retained,
+      links: remaining,
+      ...(selected
+        ? {
+            focus: undefined,
+            listing: undefined,
+            view: 'tasks',
+            visible: visible && retained.length > 0,
+          }
+        : {}),
+    })
+    if (selected) listing?.cancel()
+    for (const job of matching) if (job.active) job.cancel()
+  }
   discover(links: Map<string, Target>, failed = false) {
     this.send({ links, failed })
   }

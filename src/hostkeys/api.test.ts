@@ -7,8 +7,10 @@ const signal = () => new AbortController().signal
 const get = () => readKey(account, pair, signal())
 const submit = () => decide(account, pair, sample('changed'), 'confirm', signal())
 const session = () => Response.json(account)
+const reply = (item: ReturnType<typeof sample>) =>
+  Response.json(item, { headers: { ETag: '"' + item.version + '"' } })
 const raw = (body: string, status = 200) =>
-  new Response(body, { status, headers: { 'content-type': 'application/json' } })
+  new Response(body, { status, headers: { 'content-type': 'application/json', ETag: '"7"' } })
 const calls = () => http.mock.calls.filter(([, o]) => o?.method === 'PUT')
 beforeEach(() => {
   vi.stubGlobal('fetch', http)
@@ -18,7 +20,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 it('checks the session for a policy and for an explicit absence', async () => {
-  http.mockResolvedValueOnce(Response.json(sample())).mockResolvedValueOnce(session())
+  http.mockResolvedValueOnce(reply(sample())).mockResolvedValueOnce(session())
   expect(await get()).toEqual(sample())
   expect(http.mock.calls[0]![0]).toBe(apiPath)
   expect(http.mock.calls[0]![1]).toMatchObject({
@@ -48,6 +50,9 @@ it('never treats empty, malformed, oversized or ambiguous replies as a policy ex
     raw(error.padEnd(4097), 404),
     raw(error, 403),
     raw('{"error":{"code":"not_found","details":null}}', 404),
+    Response.json(sample()),
+    Response.json(sample(), { headers: { ETag: 'W/"7"' } }),
+    Response.json(sample(), { headers: { ETag: '"8"' } }),
     raw(value, 201),
     raw(value.padEnd(4097)),
     raw(value.replace('"version":7', '"version":7.0')),
@@ -61,14 +66,14 @@ it('never treats empty, malformed, oversized or ambiguous replies as a policy ex
 })
 it('does not accept an obsolete identity, a changed owner or a renewed session', async () => {
   http
-    .mockResolvedValueOnce(Response.json({ ...sample(), target: { ...host, identity_version: 2 } }))
+    .mockResolvedValueOnce(reply({ ...sample(), target: { ...host, identity_version: 2 } }))
     .mockResolvedValueOnce(session())
   await expect(get()).rejects.toMatchObject({ code: 'version_conflict' })
   for (const other of [
     { ...account, user: { ...account.user, id: host.device_id } },
     { ...account, csrf_token: 'new-token' },
   ]) {
-    http.mockResolvedValueOnce(Response.json(sample())).mockResolvedValueOnce(Response.json(other))
+    http.mockResolvedValueOnce(reply(sample())).mockResolvedValueOnce(Response.json(other))
     await expect(get()).rejects.toMatchObject({ status: 401 })
     http.mockResolvedValueOnce(Response.json(other))
     await expect(submit()).rejects.toMatchObject({ status: 401 })
@@ -82,7 +87,7 @@ it.each(['pending', 'changed', 'trusted', 'revoked'] as const)(
     const response = sample(action === 'revoke' ? 'revoked' : 'trusted', 8)
     http
       .mockResolvedValueOnce(session())
-      .mockResolvedValueOnce(Response.json(response))
+      .mockResolvedValueOnce(reply(response))
       .mockResolvedValueOnce(session())
     expect(await decide(account, pair, sample(state), action, signal())).toEqual(response)
     expect(calls()).toHaveLength(1)
@@ -123,7 +128,7 @@ it('discards a substituted or invalid acknowledgement and never replays the writ
   ]) {
     http
       .mockResolvedValueOnce(session())
-      .mockResolvedValueOnce(Response.json(response))
+      .mockResolvedValueOnce(reply(response))
       .mockResolvedValueOnce(session())
     await expect(submit()).rejects.toMatchObject({ code: 'invalid_response' })
     expect(calls()).toHaveLength(1)
@@ -131,7 +136,7 @@ it('discards a substituted or invalid acknowledgement and never replays the writ
   }
   http
     .mockResolvedValueOnce(session())
-    .mockResolvedValueOnce(Response.json(valid))
+    .mockResolvedValueOnce(reply(valid))
     .mockResolvedValueOnce(Response.json({ ...account, csrf_token: 'changed-after-put' }))
   await expect(submit()).rejects.toMatchObject({ status: 401 })
   expect(calls()).toHaveLength(1)

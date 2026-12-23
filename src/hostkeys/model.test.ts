@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest'
 import { account, host, oldHost, pair, sample } from '../../tests/hostkeys'
 import { decodeSnapshot } from '../api/wire'
-import { bound, canonicalHost, limit, record, sameTarget, target } from './model'
+import { bound, canonicalHost, follows, limit, record, sameTarget, target } from './model'
 
 it('accepts canonical bare hosts including dotted IPv4-mapped IPv6 and DNS A-labels', () => {
   for (const address of [
     'server',
+    'ab--cd.example.invalid',
     'ssh.example.invalid',
     'xn--fsqu00a.example.invalid',
     '192.0.2.10',
@@ -33,6 +34,8 @@ it('accepts canonical bare hosts including dotted IPv4-mapped IPv6 and DNS A-lab
     'host/',
     'xn--a.example',
     '-bad.example',
+    'bad-.example',
+    'good..example',
     '192.0.2.01',
     '127.1',
     '10.1',
@@ -101,6 +104,19 @@ it('requires a 32-byte standard Base64 digest with canonical pad bits and the ex
   ])
     expect(target.safeParse({ ...host, ...mutation }).success).toBe(false)
 })
+it('rejects older revisions and substitutions at a previously seen revision', () => {
+  const known = sample('changed')
+  expect(follows(known, sample('changed'))).toBe(true)
+  expect(follows(known, sample('trusted', 8))).toBe(true)
+  expect(follows(known, sample('trusted', 6))).toBe(false)
+  expect(follows(known, sample('trusted'))).toBe(false)
+  expect(follows(known, { ...known, target: { ...host, port: 2222 } })).toBe(false)
+  expect(follows(known, { ...known, previous: { ...oldHost, identity_version: 8 } })).toBe(false)
+  expect(
+    follows(known, { ...sample('trusted', 8), target: { ...host, device_id: account.user.id } }),
+  ).toBe(false)
+})
+
 it('binds the exact device, identity, revisions, host and port', () => {
   expect(bound(pair, host)).toBe(true)
   expect(bound({ ...pair, device: { ...pair.device, identity_id: null } }, host)).toBe(false)

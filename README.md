@@ -42,6 +42,16 @@ Historical data remains readable when metering is off. An unavailable history en
 
 The meter compares confirmed high-speed consumption with the current plan only when that plan has a positive allowance. After a downgrade, consumption may exceed the new allowance. The view preserves the full usage figures and flags the excess. Missing allowances and overage speeds stay unspecified.
 
+## SSH host key review
+
+When an operator requires your approval, select the linked device and open **Review fingerprint**. The SSH fingerprint comes from the operator’s configuration. DN7 has made no live observation for this review. Confirm the exact host and port, SSH identity and **entire** `SHA256:` fingerprint with an administrator through an independent trusted channel. If the configuration changed, compare both entries and verify the reason. Cancel if anything differs.
+
+A decision applies to that configuration only. **Trust configuration** refreshes the device and checks terminal and file permissions separately. Start **Connect** or **SFTP** yourself. **Revoke trust** invalidates the device’s terminal sessions and file tasks. An upload may already have committed. Check the remote file before retrying if its outcome is uncertain.
+
+The [client](src/hostkeys/api.ts) reads `GET /api/v1/host-keys/{device_id}` for the selected SSH device. A strictly identified `404 not_found` permits the existing operator-managed flow to continue through its own authorization checks. A malformed or obsolete response blocks new launches. A decision sends the reviewed target using a same-origin `PUT`, CSRF and the strong `If-Match` version. If the response is lost or another update wins, use **Refresh device** to review the state. DN7 never resubmits the decision automatically.
+
+The [browser suite](tests/hostkeys.files.spec.ts) uses isolated in-memory responses for these checks. Run it with `npm run e2e:files` in the verification section.
+
 ## SSH terminal
 
 To enable the connection button, set `VITE_DN7_RELAY_ALLOWLIST` at build time to a comma-separated list of exact terminal URLs such as `wss://relay.example.invalid/ws/v1/terminal`. Keep the WebApp hostname separate from every relay. Both sides need TLS. An empty list leaves the device and identity catalog available. The workbench checks the account's [session capabilities](src/terminal/useBindings.ts) against the independent list, selected device, SSH identity, and their current revisions.

@@ -54,12 +54,14 @@ export function Dialog({
   children,
   dismiss,
   locked = false,
+  focusInput = true,
   className,
 }: {
   title: string
   children: ReactNode
   dismiss: () => void
   locked?: boolean
+  focusInput?: boolean
   className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -69,13 +71,13 @@ export function Dialog({
     const dialog = ref.current!
     const previous = document.activeElement
     dialog.showModal()
-    dialog.querySelector('input')?.focus()
+    if (focusInput) dialog.querySelector('input')?.focus()
     return () => {
       dialog.close()
       if (previous instanceof HTMLElement && previous.isConnected)
         previous.focus({ preventScroll: true })
     }
-  }, [])
+  }, [focusInput])
   return (
     <dialog
       ref={ref}

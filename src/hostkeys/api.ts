@@ -1,9 +1,23 @@
 import { ApiProblem, request, verifySession } from '../api/client'
 import type { Session } from '../api/models'
 import { encoder, uuid } from '../api/wire'
-import { bound, limit, record, sameTarget, type Action, type Binding, type HostKey } from './model'
+import {
+  bound,
+  decision,
+  limit,
+  record,
+  sameTarget,
+  type Action,
+  type Binding,
+  type HostKey,
+} from './model'
 
-const strict = { status: 200, limit, errors: true } as const
+const strict = {
+  status: 200,
+  limit,
+  errors: true,
+  etag: (value: HostKey) => '"' + value.version + '"',
+} as const
 
 function endpoint({ device, identity }: Binding) {
   if (
@@ -50,7 +64,7 @@ export async function decide(
   )
     throw new ApiProblem('invalid_input')
   const path = endpoint(binding)
-  const data = { action, target: current.target }
+  const data = decision.parse({ action, target: current.target })
   if (encoder.encode(JSON.stringify(data)).length > limit) throw new ApiProblem('invalid_input')
   signal.throwIfAborted()
   await verifySession(session, signal)

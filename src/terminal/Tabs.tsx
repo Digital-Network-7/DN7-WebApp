@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SquareTerminal, X } from 'lucide-react'
 import { Busy, IconButton } from '../ui/common'
 import { useLocale } from '../ui/locale'
@@ -33,7 +33,17 @@ const Terminal = lazy(() => import('./Terminal'))
 
 export function useTabs() {
   const [items, setItems] = useState<Tab[]>([])
-  const [active, setActive] = useState<string | null>(null)
+  const [focused, setActive] = useState<string | null>(null)
+  const active = items.some((tab) => tab.id === focused) ? focused : null
+  const invalidateDevice = useCallback((deviceId: string) => {
+    // Dropping the matching tabs disposes in-flight grants and open streams.
+    // Preserve unrelated sessions and never select or reconnect a replacement.
+    setItems((current) =>
+      current.some((tab) => tab.deviceId === deviceId)
+        ? current.filter((tab) => tab.deviceId !== deviceId)
+        : current,
+    )
+  }, [])
   function open(launch: Launch) {
     const id = crypto.randomUUID()
     setItems((existing) => {
@@ -53,7 +63,7 @@ export function useTabs() {
     if (id === active) setActive((remaining[index] ?? remaining[index - 1])?.id ?? null)
     setItems(remaining)
   }
-  return { items, active, open, remove, focus: setActive }
+  return { items, active, open, remove, invalidateDevice, focus: setActive }
 }
 type Tabs = ReturnType<typeof useTabs>
 

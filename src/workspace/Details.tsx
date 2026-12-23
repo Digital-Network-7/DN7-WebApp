@@ -50,6 +50,7 @@ function Entry({ label, children }: { label: string; children: ReactNode }) {
 }
 
 interface Props {
+  hostKey?: ReactNode
   openTerminal?: () => void
   openFiles?: () => void
   target: Selection
@@ -57,7 +58,15 @@ interface Props {
   show: (state: DialogState) => void
   navigate: (selection: Selection) => void
 }
-export function Details({ target, catalog, show, navigate, openTerminal, openFiles }: Props) {
+export function Details({
+  target,
+  catalog,
+  show,
+  navigate,
+  openTerminal,
+  openFiles,
+  hostKey,
+}: Props) {
   const { t } = useLocale()
   const device = target.kind === 'devices' ? target.item : null
   const selected = target.kind === 'identities' ? target.item : null
@@ -112,6 +121,7 @@ export function Details({ target, catalog, show, navigate, openTerminal, openFil
           </IconButton>
         </div>
 
+        {device && hostKey}
         {device ? (
           <section className="detail-block">
             <h2>

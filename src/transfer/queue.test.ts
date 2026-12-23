@@ -96,6 +96,56 @@ it('sends DELETE immediately, even if a local file writer is stalled', async () 
   expect(stream.close).not.toHaveBeenCalled()
   expect(api.cancel).toHaveBeenCalledOnce()
 })
+it('withdraws staged files for only one device and preserves other device grants', async () => {
+  const { queue, api } = setup()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockImplementation(async () => download()),
+  )
+  await queue.start(host, direct)
+  await vi.waitFor(() => expect(queue.snapshot().jobs[0]?.phase).toBe('staged'))
+  const other = { ...host, device_id: 'f9dfca91-3ed8-4dc4-942e-d0d73f728a1d' }
+  queue.discover(
+    new Map([
+      [host.device_id, host],
+      [other.device_id, other],
+    ]),
+  )
+  queue.open(other)
+  queue.invalidateDevice(host.device_id)
+  expect(queue.snapshot().focus).toBe(other)
+  expect(queue.access).toBe(other)
+  expect(queue.snapshot().jobs).toHaveLength(0)
+  expect(await queue.start(host, direct)).toBe('stale')
+  expect(api.issue).toHaveBeenCalledOnce()
+  expect(api.cancel).not.toHaveBeenCalled()
+})
+it('revoking host approval cannot replay a transfer or discard its uncertain outcome', async () => {
+  const { queue, api } = setup()
+  api.issue.mockResolvedValue(grant('upload'))
+  api.cancel.mockResolvedValue(report('upload', 'uncertain', 3, 2))
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockImplementation(
+      (_, options) =>
+        new Promise((_, reject) =>
+          options!.signal!.addEventListener('abort', () => reject(new Error())),
+        ),
+    )
+  vi.stubGlobal('fetch', fetch)
+  await queue.start(host, { operation: 'upload', path: 'memo', file: new File(['abc'], 'memo') })
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+  queue.invalidateDevice(host.device_id)
+  queue.invalidateDevice(host.device_id)
+  await vi.waitFor(() => expect(queue.snapshot().jobs[0]?.phase).toBe('uncertain'))
+  queue.invalidateDevice(host.device_id)
+  expect(queue.snapshot().jobs[0]?.canCheck).toBe(true)
+  expect(queue.snapshot().focus).toBeUndefined()
+  expect(api.cancel).toHaveBeenCalledExactlyOnceWith(id)
+  expect(api.issue).toHaveBeenCalledOnce()
+  expect(fetch).toHaveBeenCalledOnce()
+})
+
 it('can resolve a stalled upload using a terminal Server state without replaying data', async () => {
   vi.useFakeTimers()
   try {

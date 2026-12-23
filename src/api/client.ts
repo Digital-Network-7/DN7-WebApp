@@ -51,7 +51,12 @@ export async function request<T>(
   result: z.ZodType<T>,
   mutation?: Mutation,
   signal?: AbortSignal,
-  strict?: { status: 200 | 201 | 204; limit?: number; errors?: boolean },
+  strict?: {
+    status: 200 | 201 | 204
+    limit?: number
+    errors?: boolean
+    etag?: (value: T) => string
+  },
 ): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (mutation?.csrf) headers.set('X-CSRF-Token', mutation.csrf)
@@ -91,8 +96,12 @@ export async function request<T>(
     if (response.status !== 204 && !json) throw new ApiProblem('invalid_response')
     if (strict) {
       if (response.status !== strict.status) throw new ApiProblem('invalid_response')
-      if (response.status !== 204)
-        return decodeSnapshot(await readJSON(response, strict.limit), result, strict.limit)
+      if (response.status !== 204) {
+        const data = decodeSnapshot(await readJSON(response, strict.limit), result, strict.limit)
+        if (strict.etag && response.headers.get('ETag') !== strict.etag(data))
+          throw new ApiProblem('invalid_response')
+        return data
+      }
     }
     const parsed = result.safeParse(
       response.status === 204 ? undefined : await response.json().catch(() => null),

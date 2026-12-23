@@ -52,6 +52,10 @@ async function fixture(
     user: { id: randomUUID(), email: 'example@example.invalid', plan: 'free' },
     csrf_token: csrf,
   }
+  await page.route('**/api/v1/host-keys/*', (r) =>
+    r.fulfill({ status: 404, json: { error: { code: 'not_found' } } }),
+  )
+  await page.route('**/api/v1/sessions/capabilities', (r) => r.fulfill({ json: { items: [] } }))
   await page.route('**/api/v1/auth/me', (r) => r.fulfill({ json: account }))
   await page.route('**/api/v1/agent/devices', (r) =>
     r.fulfill({ json: { enabled: false, items: [] } }),

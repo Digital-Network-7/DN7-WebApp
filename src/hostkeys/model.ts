@@ -8,7 +8,7 @@ export const limit = 4096
 // Inventory stores a bare Rust IpAddr. IPv4-mapped addresses have a dotted
 // suffix, unlike the hex pairs produced by a WHATWG URL.
 export function canonicalHost(name: string) {
-  if (!name.includes(':')) return z.ipv4().safeParse(name).success || dnsName(name)
+  if (!name.includes(':')) return z.ipv4().safeParse(name).success || dnsName(name, 'inventory')
   if (name.length > 45 || !/^[0-9a-f:.]+$/.test(name)) return false
   if (name.startsWith('::ffff:') && name.includes('.'))
     return z.ipv4().safeParse(name.slice(7)).success
@@ -55,8 +55,23 @@ export const record = z
       : previous === null,
   )
 export type HostKey = z.infer<typeof record>
+// A delayed read must not roll back a decision or substitute a new binding
+// at a previously displayed revision.
+export function follows(known: HostKey, fresh: HostKey) {
+  if (fresh.target.device_id !== known.target.device_id) return false
+  if (fresh.version !== known.version) return fresh.version > known.version
+  return (
+    fresh.state === known.state &&
+    sameTarget(fresh.target, known.target) &&
+    (known.previous === null
+      ? fresh.previous === null
+      : fresh.previous !== null && sameTarget(known.previous, fresh.previous))
+  )
+}
+
 export type Binding = { device: Device; identity: Identity }
-export type Action = 'confirm' | 'revoke'
+export const decision = z.strictObject({ action: z.enum(['confirm', 'revoke']), target })
+export type Action = z.infer<typeof decision>['action']
 
 export function bound(binding: Binding, value: Target) {
   const { device, identity } = binding
