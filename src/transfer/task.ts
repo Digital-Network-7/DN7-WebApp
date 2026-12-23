@@ -1,7 +1,7 @@
 import { ApiProblem } from '../api/client'
 import { decimal, ensure, ProtocolFault } from '../api/wire'
 import { TransferApi, dataRequest, intent, type Intent } from './api'
-import { memoryLimit, output, receive, type Sink } from './download'
+import { LocalWriteFailure, memoryLimit, output, receive, type Sink } from './download'
 import {
   checkStatus,
   destination,
@@ -317,11 +317,11 @@ export class Task {
         this.size = actual
         saving = true
         sink = await output(input.handle, actual)
+        saving = false
         await receive(result.response, actual, sink, signal, (bytes) => {
           this.transferred = bytes
           this.changed(this)
         })
-        saving = false
         await this.confirmDownload()
         signal.throwIfAborted()
         this.set('saving')
@@ -348,7 +348,12 @@ export class Task {
         this.set('failed', error.status === 403 ? 'denied' : 'grant')
         return
       }
-      this.issue ??= saving ? 'save' : error instanceof ProtocolFault ? 'invalid' : 'lost'
+      this.issue ??=
+        saving || error instanceof LocalWriteFailure
+          ? 'save'
+          : error instanceof ProtocolFault
+            ? 'invalid'
+            : 'lost'
       await this.reconcile(this.cancelled || (!this.sent && !!this.remoteId))
     }
   }

@@ -7,6 +7,8 @@ export function picker() {
   const choose = (window as Window & { showSaveFilePicker?: Picker }).showSaveFilePicker
   return choose?.bind(window)
 }
+export class LocalWriteFailure extends Error {}
+
 export interface Sink {
   write: (chunk: Uint8Array) => Promise<void>
   finish: () => Promise<Blob | undefined>
@@ -77,7 +79,11 @@ export async function receive(
       for (let offset = 0; offset < value.byteLength; offset += chunkBytes) {
         stop.throwIfAborted()
         const part = value.subarray(offset, offset + chunkBytes)
-        await sink.write(part)
+        try {
+          await sink.write(part)
+        } catch {
+          throw new LocalWriteFailure()
+        }
         stop.throwIfAborted()
         received += BigInt(part.byteLength)
         update(received)

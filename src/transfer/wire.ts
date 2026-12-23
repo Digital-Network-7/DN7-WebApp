@@ -57,12 +57,18 @@ export function validOrigin(raw: string) {
       target.origin === raw &&
       target.port !== '0' &&
       !name.endsWith('.') &&
-      !name.startsWith('[::ffff:') &&
+      !/^\[::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}\]$/.test(name) &&
       (name.startsWith('[') ||
         (name.length <= 253 &&
           name
             .split('.')
-            .every((s) => /^[a-z0-9-]{1,63}$/.test(s) && !s.startsWith('-') && !s.endsWith('-'))))
+            .every(
+              (s) =>
+                /^[a-z0-9-]{1,63}$/.test(s) &&
+                !s.startsWith('-') &&
+                !s.endsWith('-') &&
+                (s.startsWith('xn--') || s.slice(2, 4) !== '--'),
+            )))
     )
   } catch {
     return false

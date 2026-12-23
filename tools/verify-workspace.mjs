@@ -1,52 +1,14 @@
 // Exercise the deployable application against an isolated, real Server,
 // Relay, signer and command-restricted OpenSSH PTY. Do not inject tokens,
 // replace network handlers or enable the development terminal lab.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync } from 'node:fs'
 import { once } from 'node:events'
-import { tmpdir } from 'node:os'
 import { expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { build, preview } from 'vite'
-import { certPin, credentials } from './localhost.mjs'
-import { withFixture, withBrowser } from './fixture.mjs'
+import { origin, endpoint, withWorkspace, login } from './workspace-fixture.mjs'
 
-const bin = process.env.DN7_RELAY_BIN_DIR
-const server = process.env.DN7_LIVE_SERVER
-if (!bin || !server) throw Error('Set DN7_RELAY_BIN_DIR and DN7_LIVE_SERVER')
-const script = process.env.DN7_INTEGRATED_FIXTURE ?? '../DN7-Relay/tools/lab/integrated.py'
-const origin = 'https://localhost:5173'
-const endpoint = 'wss://127.0.0.1:17443/ws/v1/terminal'
 const sessions = origin + '/api/v1/sessions'
-const scratch = mkdtempSync(join(tmpdir(), 'dn7-web-preview-'))
-try {
-  const outDir = join(scratch, 'dist')
-  const https = credentials(scratch)
-  // Supply an independent approval before the authority even exists.
-  process.env.VITE_DN7_RELAY_ALLOWLIST = endpoint
-  await build({ mode: 'production', logLevel: 'warn', build: { outDir, emptyOutDir: false } })
-  await withFixture(
-    { script, bin, args: ['--server', server], prefix: 'DN7_TEST_DIR=' },
-    async (directory) => {
-      const account = JSON.parse(readFileSync(join(directory, 'account.json'), 'utf8'))
-      if (account.relay_url !== endpoint) throw Error('Unexpected fixture relay')
-      const pins = [certPin(https.cert), certPin(readFileSync(join(directory, 'terminal.der')))]
-      const site = await preview({
-        mode: 'production',
-        build: { outDir },
-        preview: { https },
-        logLevel: 'warn',
-      })
-      try {
-        await withBrowser(pins, (page) => exercise(page, account))
-      } finally {
-        await site.close()
-      }
-    },
-  )
-} finally {
-  rmSync(scratch, { force: true, recursive: true })
-}
+await withWorkspace(exercise)
 
 // Let the real Server finish creating a session but pause response delivery.
 // Closing the UI first must still consume the eventual result by revoking it.
@@ -139,16 +101,7 @@ async function exercise(page, account) {
     await page.keyboard.type(command)
     await page.keyboard.press('Enter')
   }
-  await page.goto(origin)
-  await page.getByLabel('邮箱').fill(account.email)
-  try {
-    await page.getByLabel('密码', { exact: true }).fill(account.password)
-  } catch {
-    throw Error('Unable to fill temporary password')
-  }
-  const capabilities = page.waitForResponse((r) => r.url() === sessions + '/capabilities')
-  await click('登录')
-  expect((await capabilities).status()).toBe(200)
+  await login(page, account, sessions)
   await expect(page.getByRole('main')).toContainText('DN7 OpenSSH')
   const checkDeleted = await pendingGrant(page)
   await page.bringToFront()

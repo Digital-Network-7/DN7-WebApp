@@ -104,6 +104,21 @@ DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug npm run e2e:workspace
 
 若 Relay 的 `tools/lab/integrated.py` 位于其他目录，用 `DN7_INTEGRATED_FIXTURE` 指定路径。测试结束后自动清理一次性凭据与临时构建。保存在 `test-results/workspace.png` 的截图可能包含系统用户名，仅供本机验收。
 
+## 使用 OpenSSH 验证 SFTP
+
+使用与工作台测试相同的本地构建路径。[Relay 联调环境](https://github.com/Digital-Network-7/DN7-Relay/tree/main/tools/lab)需支持 `--files`，本机 OpenSSH 需包含 `sftp-server`。测试会创建独立账户、临时文件根目录及两个 Relay 角色。两个引擎依次运行，确保固定回环端口空闲。
+
+```sh
+export DN7_LIVE_SERVER=../DN7-Server/target/debug/dn7-server
+export DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug
+npm run e2e:files-live
+DN7_BROWSER=firefox npm run e2e:files-live
+```
+
+Chromium 仅在本次测试进程中固定临时公钥。Firefox 使用 PATH 中或 `DN7_NSS_CERTUTIL` 指定的 Mozilla NSS `certutil`。[启动程序](tools/workspace-fixture.mjs)只向新建的临时 Firefox 配置导入测试根证书，退出后清理。两个引擎都不修改系统信任库。
+
+[真实联调](tools/verify-files.mjs)同时打开 SSH 和 SFTP，检查 UTF-8 文件名、空文件、上传下载字节一致性和旧标签页同名上传拒绝。测试在票据兑换前暂停 PUT 以核对取消结果，还会关闭 SSH 标签页并验证文件访问继续可用。无头模式关闭桌面保存选择器，走浏览器下载管理器。独立的浏览器测试使用站点私有文件系统核实流式写入及中断时丢弃临时内容。保存在 `test-results/files-*.png` 的本地截图会遮挡测试邮箱和系统账户。
+
 ## Agent 替换与撤销联调
 
 按 [Agent 构建说明](https://github.com/Digital-Network-7/DN7-Agent/blob/main/tools/local/README.zh-CN.md)准备 `dn7-agent-local` 和 `provision` 示例。需要 Unix、Python 3.9 或以上版本、支持 `--agent-dir` 的 Server，并保持回环端口 5173、18444、18700 空闲。构建 WebApp 后执行以下命令。

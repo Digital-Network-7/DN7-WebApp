@@ -185,6 +185,7 @@ it.each(['short', 'surplus', 'changed', 'no approval', 'write', 'close'])(
     const task = new Task(target, { ...get, handle }, api, vi.fn())
     await task.start()
     expect(task.phase).toBe('failed')
+    expect(task.issue).toBe(problem === 'write' || problem === 'close' ? 'save' : 'incomplete')
     if (problem !== 'changed') expect(stream.abort).toHaveBeenCalledOnce()
     if (problem !== 'close') expect(stream.close).not.toHaveBeenCalled()
     expect(fetch).toHaveBeenCalledOnce()

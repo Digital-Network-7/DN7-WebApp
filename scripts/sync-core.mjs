@@ -46,7 +46,7 @@ writeFileSync(
   JSON.stringify({ commit: agentCommit, cases: agentCases }, null, 2) + '\n',
 )
 
-const transferCommit = '8e3e55a805c25f5607e606692f6f72ce0112d12fd937243abadb8a05227219d1'
+const transferCommit = '12da7398aea001292abe93f75ab0083bfd73b5245c8cf801a5679318409367a4'
 const transferPath = 'contracts/transfer/v1/fixtures/'
 const transferCases = []
 for (const file of git('ls-tree', '-r', '--name-only', transferCommit, transferPath)
