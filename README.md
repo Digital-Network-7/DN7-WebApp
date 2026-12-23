@@ -36,6 +36,10 @@ Usage follows UTC calendar months, independently of plan dates. If metering is o
 
 The account view shows confirmed uploads, downloads and high-speed consumption. Reserved capacity may include bytes from closed tasks awaiting verification. These reservations stay separate from consumption. Open the byte breakdown for exact integer counts behind the binary units.
 
+Expand **Usage history** to load the last six months, including the current UTC month, or switch to twelve. `GET /api/v1/account/usage?limit=6` is read only on request. The chart compares confirmed upload plus download across the selected months. An empty month has no evidence and stays distinct from a measured zero. Select a month for exact byte counts. Frozen bytes are part of outstanding reservations and are never added to consumption.
+
+Historical data remains readable when metering is off. An unavailable history endpoint does not prevent viewing the current plan or signing out. The view checks the signed-in session again before showing a response and drops the history when the page is hidden.
+
 The meter compares confirmed high-speed consumption with the current plan only when that plan has a positive allowance. After a downgrade, consumption may exceed the new allowance. The view preserves the full usage figures and flags the excess. Missing allowances and overage speeds stay unspecified.
 
 ## SSH terminal
@@ -155,11 +159,11 @@ The [live suite](tools/verify-files.mjs) opens SSH and SFTP together, verifies U
 
 Use the same isolated environment as the file test, plus a Relay fixture with `--files --metered`, its `lab-meter` binary and a Server build with `--metering-dir`. Run `npm run e2e:usage` and repeat with `DN7_BROWSER=firefox`.
 
-The [metering test](tools/verify-usage.mjs) starts with an empty month. It counts binary PTY payloads, uploads a file, downloads it and compares every byte. It reads the account page after the PTY exits and again after the transfer. Both snapshots must match the observed traffic, confirmed high-speed bytes and released reservations. The tiny allowance and overage speed in this fixture are test values only.
+The [metering test](tools/verify-usage.mjs) starts with an empty month. It counts binary PTY payloads, uploads a file, downloads it and compares every byte. It reads the account page after the PTY exits and again after the transfer. Both snapshots must match the observed traffic, confirmed high-speed bytes and released reservations. The six- and twelve-month histories must match those totals and leave every earlier month blank. The tiny allowance and overage speed in this fixture are test values only.
 
 ### Continuous integration
 
-A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) build the preview bundle and run the live account, workspace, multi-tab, snippet and file suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.
+A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) build the preview bundle and run the live account, workspace, multi-tab, snippet, file and traffic accounting suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.
 
 ## Test Agent replacement and revocation
 

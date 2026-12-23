@@ -23,3 +23,5 @@ run_suite e2e:snippets chromium
 run_suite e2e:snippets firefox
 run_suite e2e:files-live chromium
 run_suite e2e:files-live firefox
+run_suite e2e:usage chromium
+run_suite e2e:usage firefox

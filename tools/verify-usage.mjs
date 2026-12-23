@@ -72,6 +72,37 @@ async function settle(page, io, fileSize = 0) {
     '0',
   ]
   await openAccount(page, expected)
+  if (fileSize) await compareHistory(page, expected)
+}
+
+async function compareHistory(page, expected) {
+  const requests = []
+  const watch = (request) => {
+    if (request.url().startsWith(origin + '/api/v1/account/usage'))
+      requests.push(request.method() + ' ' + new URL(request.url()).search)
+  }
+  page.on('request', watch)
+  await click(page, '历史用量')
+  const rows = page.locator('.history-list>li')
+  await expect(rows).toHaveCount(6)
+  await expect(page.locator('.history-note')).toHaveCount(0)
+  if (expected) {
+    await click(page, '近 12 个月')
+    await expect(rows).toHaveCount(12)
+    const current = rows.first()
+    await current.locator('summary').click()
+    await expect(current.locator('dd')).toHaveText([...expected, '0'].map((n) => n + ' B'))
+    await expect(page.locator('.history-missing')).toHaveCount(11)
+    await expect(current.locator('data')).toHaveAttribute(
+      'value',
+      String(BigInt(expected[0]) + BigInt(expected[1])),
+    )
+  } else {
+    await expect(page.locator('.history-missing')).toHaveCount(6)
+  }
+  await click(page, '历史用量')
+  page.off('request', watch)
+  expect(requests).toEqual(expected ? ['GET ?limit=6', 'GET ?limit=12'] : ['GET ?limit=6'])
 }
 
 async function exercise(page, account) {
@@ -79,6 +110,7 @@ async function exercise(page, account) {
   await useBrowserDownloads(page)
   await login(page, account, sessions)
   await openAccount(page, null)
+  await compareHistory(page, null)
   await page.keyboard.press('Escape')
   await click(page, '连接')
   const pane = page.locator('.shell-session:visible')
@@ -110,7 +142,7 @@ async function exercise(page, account) {
   await expect(page.locator('.usage-exact code').last()).toHaveText('0 B')
   expect(io.channels).toBe(1)
   process.stdout.write(
-    'Verified empty usage, PTY and SFTP payload totals, high-speed ceiling and release of reservations\n',
+    'Verified empty usage, PTY and SFTP payload totals, high-speed ceiling, released reservations and exact monthly history\n',
   )
 }
 await withWorkspace(exercise, { files: true, metered: true })

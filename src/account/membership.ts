@@ -2,32 +2,31 @@ import { z } from 'zod'
 import { planId, type PlanId } from '../api/models'
 import { decimal, U64_MAX } from '../api/wire'
 
-const instant = z.int().min(0).max(253402300799)
-const month = z.strictObject({ starts_at: instant, ends_at: instant }).refine((value) => {
+export const instant = z.int().min(0).max(253402300799)
+export const isMonth = (value: { starts_at: number; ends_at: number }) => {
   const start = new Date(value.starts_at * 1000)
   const first = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1) / 1000
   const next = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1) / 1000
   return first === value.starts_at && next === value.ends_at
-})
-const meterFields = z.strictObject({
+}
+const month = z.strictObject({ starts_at: instant, ends_at: instant }).refine(isMonth)
+export const counters = {
   uploaded_bytes: decimal,
   downloaded_bytes: decimal,
   high_speed_bytes: decimal,
   reserved_bytes: decimal,
-  as_of: instant,
-})
+}
 // Up and down are confirmed totals. A reservation occupies high-speed
 // credit but remains outside those totals, including after task closure.
-const meter = meterFields.refine(
-  (usage) => {
-    const delivered = BigInt(usage.uploaded_bytes) + BigInt(usage.downloaded_bytes)
-    const high = BigInt(usage.high_speed_bytes)
-    return (
-      delivered <= U64_MAX && high <= delivered && high + BigInt(usage.reserved_bytes) <= U64_MAX
-    )
-  },
-  { when: ({ value }) => meterFields.safeParse(value).success },
-)
+export function validCounters(usage: Record<keyof typeof counters, string>) {
+  const delivered = BigInt(usage.uploaded_bytes) + BigInt(usage.downloaded_bytes)
+  const high = BigInt(usage.high_speed_bytes)
+  return delivered <= U64_MAX && high <= delivered && high + BigInt(usage.reserved_bytes) <= U64_MAX
+}
+const meterFields = z.strictObject({ ...counters, as_of: instant })
+const meter = meterFields.refine(validCounters, {
+  when: ({ value }) => meterFields.safeParse(value).success,
+})
 const option = z
   .strictObject({
     plan: planId,

@@ -5,6 +5,7 @@ import type { Session } from '../api/models'
 import { describe } from '../api/problems'
 import { Busy, Dialog, IconButton, Problem } from '../ui/common'
 import { useLocale, type Translate } from '../ui/locale'
+import { History } from './UsageHistory'
 import { Bytes, Usage } from './Usage'
 import { display, order, price, utc, type Membership, type Tier } from './membership'
 import './account.css'
@@ -98,7 +99,7 @@ function PlanGrid({ data }: { data: Membership }) {
   )
 }
 
-function Summary({ data }: { data: Membership }) {
+function Summary({ data, children }: { data: Membership; children: ReactNode }) {
   const { t } = useLocale()
   const tier = data.plans.find((p) => p.plan === data.plan)!
   return (
@@ -125,6 +126,7 @@ function Summary({ data }: { data: Membership }) {
         )}
       </section>
       <Usage data={data} tier={tier} />
+      {children}
       <PlanGrid data={data} />
     </>
   )
@@ -231,7 +233,9 @@ export function Account({ session, inUse, dismiss, verified, signOut }: Props) {
         aria-label={t('个人权益与用量', 'Personal benefits and usage')}
       >
         {data ? (
-          <Summary data={data} />
+          <Summary data={data}>
+            {!busy && <History session={session} snapshot={data} signOut={signOut} />}
+          </Summary>
         ) : loading ? (
           <p className="hint" role="status">
             {t('正在核对个人方案…', 'Checking membership…')}

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { historySchema, type WindowSize } from '../account/history'
 import { membershipSchema } from '../account/membership'
 import { decodeSnapshot, ProtocolFault, readJSON } from './wire'
 import {
@@ -155,6 +156,18 @@ export async function membership(session: Session, signal?: AbortSignal) {
   })
   const verified = await verifySession(session, signal)
   if (data.plan !== verified.user.plan) throw new ApiProblem('invalid_response')
+  return data
+}
+
+export async function usageHistory(session: Session, limit: WindowSize, signal: AbortSignal) {
+  const data = await request(
+    'account/usage?limit=' + limit,
+    historySchema(limit),
+    undefined,
+    signal,
+    { status: 200 },
+  )
+  await verifySession(session, signal)
   return data
 }
 
