@@ -1,3 +1,5 @@
+import { usePlan } from '../account/usePlan'
+import { Account } from '../account/Account'
 import { useFiles } from '../transfer/useFiles'
 import { useAgents } from '../agent/useAgents'
 import { AgentDialog, ChooseMethod, type AgentAction } from '../agent/Pair'
@@ -235,6 +237,8 @@ export function Workspace({ session, signOut }: Props) {
   const { t } = useLocale()
   const { snapshot, refreshing, error, refresh, commit } = useCatalog(session, signOut)
   const agents = useAgents(session, signOut)
+  const [accountOpen, setAccountOpen] = useState(false)
+  const { plan, verified } = usePlan(session, accountOpen, signOut)
   const [agentModal, setAgentModal] = useState<AgentAction | 'choose' | null>(null)
   const [agentId, setAgentId] = useState<string>()
   const records = snapshot ?? empty
@@ -265,7 +269,7 @@ export function Workspace({ session, signOut }: Props) {
   const fileDevice = ssh?.deviceId ?? (isDevice && !agent ? d?.id : undefined)
   const access = fileDevice ? files.state.links.get(fileDevice) : undefined
   const activeFiles = files.state.jobs.filter((job) => job.active).length
-  const modalOpen = dialog !== null || agentModal !== null
+  const modalOpen = accountOpen || dialog !== null || agentModal !== null
   const currentLabel =
     agent?.device_name ??
     target?.item.name ??
@@ -379,7 +383,7 @@ export function Workspace({ session, signOut }: Props) {
         <IconButton
           label={t('账户 ', 'Account ') + session.user.email.slice(0, 2).toUpperCase()}
           className="avatar"
-          action={() => setDialog({ action: 'account' })}
+          action={() => setAccountOpen(true)}
         >
           {session.user.email.slice(0, 2).toUpperCase()}
         </IconButton>
@@ -501,7 +505,11 @@ export function Workspace({ session, signOut }: Props) {
           <span className="divider" />
           <span className="email">{session.user.email}</span>
           <span className="space" />
-          <span className="badge">{session.user.plan.toUpperCase()}</span>
+          {plan && (
+            <span className="badge" title={t('上次核对的个人方案', 'Last verified plan')}>
+              {plan.toUpperCase()}
+            </span>
+          )}
         </footer>
       </main>
       {files.state.visible && (
@@ -515,6 +523,18 @@ export function Workspace({ session, signOut }: Props) {
         >
           <FileDock {...files} />
         </Suspense>
+      )}
+      {accountOpen && (
+        <Account
+          session={session}
+          verified={verified}
+          dismiss={() => setAccountOpen(false)}
+          signOut={signOut}
+          inUse={
+            tabs.items.length > 0 ||
+            files.state.jobs.some((job) => job.active || job.blob || job.canCheck)
+          }
+        />
       )}
       {agentModal === 'choose' ? (
         <ChooseMethod

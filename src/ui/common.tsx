@@ -54,11 +54,13 @@ export function Dialog({
   children,
   dismiss,
   locked = false,
+  className,
 }: {
   title: string
   children: ReactNode
   dismiss: () => void
   locked?: boolean
+  className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const heading = useId()
@@ -77,6 +79,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      className={className}
       aria-labelledby={heading}
       onCancel={(e) => {
         e.preventDefault()

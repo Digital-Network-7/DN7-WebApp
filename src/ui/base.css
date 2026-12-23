@@ -336,13 +336,6 @@ fieldset {
   color: var(--sub);
   font-size: 13px;
 }
-.profile {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  overflow-wrap: anywhere;
-}
 .chips {
   display: flex;
   align-items: center;

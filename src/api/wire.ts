@@ -27,15 +27,25 @@ export function decodeList<T>(wire: string, schema: z.ZodType<T>): T {
   return parseObject(wire, schema, LIST_BYTES, true)
 }
 
-function parseObject<T>(wire: string, schema: z.ZodType<T>, limit: number, arrays: boolean): T {
+// Account snapshots use explicit nulls for unconfigured plan fields.
+export function decodeSnapshot<T>(wire: string, schema: z.ZodType<T>): T {
+  return parseObject(wire, schema, MESSAGE_BYTES, true, true)
+}
+function parseObject<T>(
+  wire: string,
+  schema: z.ZodType<T>,
+  limit: number,
+  arrays: boolean,
+  nullable = false,
+): T {
   ensure(wire.length <= limit && encoder.encode(wire).length <= limit)
   try {
     let members = 0
     const result: unknown = JSON.parse(wire, (key: string, v: unknown) => {
-      ensure(scalar(key) && v !== null && (arrays || !Array.isArray(v)))
+      ensure(scalar(key) && (nullable || v !== null) && (arrays || !Array.isArray(v)))
       if (typeof v === 'string') ensure(scalar(v))
       if (typeof v === 'number') ensure(Number.isSafeInteger(v))
-      if (typeof v === 'object' && !Array.isArray(v)) members += Object.keys(v).length
+      if (v !== null && typeof v === 'object' && !Array.isArray(v)) members += Object.keys(v).length
       return v
     })
     const skeleton = wire.replace(/"(?:[^"\\]|\\.)*"/g, '""')

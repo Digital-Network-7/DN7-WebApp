@@ -4,8 +4,10 @@ const printable = z.string().regex(/^[^\p{Cc}]+$/u)
 const uuid = z.uuid()
 const version = z.int().positive()
 
+export const planId = z.enum(['free', 'pro', 'ultra'])
+export type PlanId = z.infer<typeof planId>
 export const sessionSchema = z.object({
-  user: z.object({ id: uuid, email: printable, plan: z.enum(['free', 'pro', 'ultra']) }),
+  user: z.object({ id: uuid, email: printable, plan: planId }),
   csrf_token: z.string().regex(/^[\x21-\x7e]+$/),
 })
 export const deviceSchema = z.object({

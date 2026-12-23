@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { membershipSchema } from '../account/membership'
+import { decodeSnapshot, ProtocolFault, readJSON } from './wire'
 import {
   deviceSchema,
   identitySchema,
@@ -47,6 +49,7 @@ async function request<T>(
   result: z.ZodType<T>,
   mutation?: Mutation,
   signal?: AbortSignal,
+  strictSnapshot = false,
 ): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (mutation?.csrf) headers.set('X-CSRF-Token', mutation.csrf)
@@ -72,6 +75,10 @@ async function request<T>(
       )
     }
     if (response.status !== 204 && !json) throw new ApiProblem('invalid_response')
+    if (strictSnapshot) {
+      if (response.status !== 200) throw new ApiProblem('invalid_response')
+      return decodeSnapshot(await readJSON(response), result)
+    }
     const parsed = result.safeParse(
       response.status === 204 ? undefined : await response.json().catch(() => null),
     )
@@ -79,6 +86,7 @@ async function request<T>(
     return parsed.data
   } catch (e) {
     if (e instanceof ApiProblem) throw e
+    if (e instanceof ProtocolFault) throw new ApiProblem('invalid_response')
     throw new ApiProblem(timeout.aborted ? 'timeout' : 'network')
   }
 }
@@ -128,12 +136,23 @@ export async function catalog(session: Session, signal?: AbortSignal): Promise<C
     list('devices', deviceSchema, signal),
     list('identities', identitySchema, signal),
   ])
-  // Discard the snapshot if another tab changed the account while we paginated.
+  await verifySession(session, signal)
+  return { devices, identities }
+}
+
+// A browser tab can switch accounts while an earlier request is in flight.
+export async function verifySession(session: Session, signal?: AbortSignal) {
   const verified = await me(signal)
   if (verified.user.id !== session.user.id || verified.csrf_token !== session.csrf_token) {
     throw new ApiProblem('session_changed', 401)
   }
-  return { devices, identities }
+  return verified
+}
+export async function membership(session: Session, signal?: AbortSignal) {
+  const data = await request('account/membership', membershipSchema, undefined, signal, true)
+  const verified = await verifySession(session, signal)
+  if (data.plan !== verified.user.plan) throw new ApiProblem('invalid_response')
+  return data
 }
 
 function resource<T extends { id: string; version: number }, Input>(

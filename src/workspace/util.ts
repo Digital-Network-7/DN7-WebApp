@@ -9,7 +9,6 @@ export type DialogState =
   | { action: 'save-device'; item?: Device }
   | { action: 'save-identity'; item?: Identity }
   | { action: 'delete'; target: Selection }
-  | { action: 'account' }
 
 export function kindLabel(kind: Identity['kind'], t: Translate) {
   return kind === 'private_key' ? t('SSH 私钥', 'SSH key') : t('密码', 'Password')

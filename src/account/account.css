@@ -1,0 +1,273 @@
+.account-dialog {
+  width: min(620px, calc(100vw - 28px));
+  max-width: 100%;
+}
+.account-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.account-dialog > header,
+.account-dialog > footer {
+  flex-shrink: 0;
+}
+.account-summary {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 18px 22px;
+  background: var(--back);
+  border-bottom: 1px solid var(--line);
+}
+.account-initials {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #304278;
+  color: #dfebff;
+  font-size: 14px;
+  font-weight: 640;
+  flex-shrink: 0;
+}
+.account-summary > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+.account-summary strong {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 610;
+}
+.account-summary > div > span {
+  background: var(--tint);
+  color: #bcd1ff;
+  font-size: 12px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-weight: 630;
+}
+.account-content {
+  padding: 19px 22px 23px;
+  display: flex;
+  flex-direction: column;
+  gap: 21px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.account-content > .problem {
+  margin: 0;
+}
+.account-heading,
+.account-heading h3,
+.account-heading span,
+.usage-total,
+.usage-data dt,
+.usage-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.account-heading,
+.usage-total {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.account-heading h3,
+.plan-table caption {
+  font-size: 14px;
+  font-weight: 600;
+}
+.account-heading span {
+  color: var(--dim);
+  font-size: 12px;
+}
+.account-benefits {
+  background: linear-gradient(122deg, #1c2b49, #1a2539);
+  border: 1px solid #354768;
+  border-radius: 10px;
+  padding: 13px 16px;
+}
+.account-benefits .account-heading span,
+.account-benefits .account-heading svg {
+  color: #bcd2ff;
+}
+.account-benefits i {
+  width: 3px;
+  height: 3px;
+  background: var(--dim);
+  border-radius: 50%;
+}
+.account-benefits p {
+  color: #c5d1e7;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.65;
+}
+.account-benefits time {
+  white-space: nowrap;
+}
+.usage-empty {
+  color: var(--sub);
+  background: var(--back);
+  border: 1px solid var(--line);
+  padding: 13px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.usage-data {
+  color: var(--sub);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--back);
+  padding: 13px 15px;
+}
+.usage-total strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.usage-data dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 11px;
+}
+.usage-data dt {
+  gap: 4px;
+  color: var(--dim);
+}
+.usage-data dd {
+  margin-top: 3px;
+  color: var(--ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.usage-data .hint,
+.plan-table + .hint {
+  font-size: 12px;
+}
+.usage-data meter {
+  display: block;
+  width: 100%;
+  height: 10px;
+}
+.usage-data meter::-webkit-meter-bar {
+  background: var(--stroke);
+  border: none;
+}
+.usage-data meter::-webkit-meter-optimum-value {
+  background: var(--blue);
+}
+.usage-data meter::-moz-meter-bar {
+  background: var(--blue);
+}
+.plan-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  table-layout: fixed;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--back);
+  margin-bottom: 9px;
+}
+.plan-table caption {
+  text-align: left;
+  margin-bottom: 10px;
+}
+.plan-table small {
+  font-size: 12px;
+  color: var(--dim);
+  margin-left: 4px;
+  font-weight: 400;
+}
+.plan-table th,
+.plan-table td {
+  text-align: center;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  padding: 9px 5px;
+}
+.plan-table th {
+  font-weight: 590;
+}
+.plan-table th:first-child {
+  text-align: left;
+  padding-left: 14px;
+  font-weight: 450;
+  color: var(--sub);
+}
+.plan-table thead {
+  background: #202837;
+}
+.plan-table tbody th,
+.plan-table td {
+  border-top: 1px solid var(--line);
+}
+.plan-table .current-plan {
+  color: #bcd2ff;
+  background: #20315566;
+}
+.plan-table span {
+  font-size: 11px;
+}
+.account-caution {
+  color: #ffd29a;
+  font-size: 12px;
+  line-height: 1.6;
+}
+@media (max-width: 540px) {
+  .account-summary {
+    padding: 13px;
+  }
+  .account-content {
+    padding: 15px 13px 18px;
+    gap: 17px;
+  }
+  .account-benefits,
+  .usage-data {
+    padding: 11px 12px;
+  }
+  .account-summary strong {
+    font-size: 13px;
+  }
+  .plan-table {
+    font-size: 12px;
+  }
+  .plan-table th:first-child {
+    padding-left: 7px;
+    width: 27%;
+  }
+  .plan-table th,
+  .plan-table td {
+    padding: 8px 3px;
+  }
+  .account-dialog footer {
+    flex-wrap: wrap;
+    gap: 7px;
+    padding: 11px;
+  }
+  .account-dialog footer button {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+}
+@media (max-height: 540px) {
+  .account-dialog[open] {
+    display: block;
+  }
+  .account-content {
+    overflow: visible;
+  }
+}

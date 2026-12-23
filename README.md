@@ -26,6 +26,14 @@ Open [localhost:5173](http://localhost:5173) in a current browser. Keep the host
 
 Identity profiles contain metadata only. Never paste a real SSH password or private key into a field. SSH and file tasks have independent permissions. Agent enrollment alone does not grant either.
 
+## Account and personal plans
+
+Open your initials to check the current plan, its effective dates, scheduling priority and advertised high-speed bandwidth. The comparison uses the signed-in server's monthly and annual prices in CNY. This panel is read-only. It never requests payment or accepts administrative changes.
+
+The account view reads `GET /api/v1/account/membership` and checks the same session again before rendering a snapshot. While open, it refreshes at plan or month boundaries, on returning to the tab and once per minute while visible. The workspace badge shows the last verified plan. Signing out remains available if this endpoint is offline or missing.
+
+The usage month follows UTC and is separate from the entitlement term. Unconfirmed usage stays empty. Reserved capacity appears separately from measured consumption. Missing allowances and overage speeds stay unspecified. The meter requires both confirmed consumption and a positive allowance. Data totals use exact byte counts with binary units for display.
+
 ## SSH terminal
 
 To enable the connection button, set `VITE_DN7_RELAY_ALLOWLIST` at build time to a comma-separated list of exact terminal URLs such as `wss://relay.example.invalid/ws/v1/terminal`. Keep the WebApp hostname separate from every relay. Both sides need TLS. An empty list leaves the device and identity catalog available. The workbench checks the account's [session capabilities](src/terminal/useBindings.ts) against the independent list, selected device, SSH identity, and their current revisions.
@@ -80,7 +88,7 @@ Unit tests exercise the API boundary and input handling. The browser suite uses 
 DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:live
 ```
 
-The live suite starts a disposable local server in a new private directory. It creates test accounts, checks accessibility, edits inventory, races two browser tabs, verifies sign-out, and removes the test database on process exit. Set `DN7_BROWSER=chrome` to use an installed Google Chrome in an isolated browser context. The standard CI job runs the self-contained tests in Chromium and Firefox, including verification of the browser's Origin header. Both engines also support `e2e:live`. The SSH checks below use Chromium's temporary certificate pins.
+The live suite requires the membership endpoint. It starts a disposable local server in a new private directory. It creates test accounts, checks accessibility, edits inventory, races two browser tabs, verifies sign-out, and removes the test database on process exit. Set `DN7_BROWSER=chrome` to use an installed Google Chrome in an isolated browser context. The standard CI job runs the self-contained tests in Chromium and Firefox, including verification of the browser's Origin header. Both engines also support `e2e:live`. The SSH checks below use Chromium's temporary certificate pins.
 
 ## Test a real PTY
 

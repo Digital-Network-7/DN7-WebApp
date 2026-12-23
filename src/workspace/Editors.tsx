@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Check, LogOut, Trash2, Plus, X } from 'lucide-react'
-import { ApiProblem, devices, identities, logout } from '../api/client'
+import { Check, Trash2, Plus, X } from 'lucide-react'
+import { ApiProblem, devices, identities } from '../api/client'
 import { describe } from '../api/problems'
 import type { Catalog, Device, Identity, NewDevice, NewIdentity, Session } from '../api/models'
 import { Busy, Dialog, Problem } from '../ui/common'
@@ -201,11 +201,9 @@ export function Editor({ state, session, catalog, dismiss, saved, reload, signOu
         ? state.item
           ? t('编辑身份', 'Edit identity')
           : t('新建身份', 'New identity')
-        : state.action === 'account'
-          ? t('账户', 'Account')
-          : state.target.kind === 'devices'
-            ? t('删除设备', 'Delete device')
-            : t('删除身份', 'Delete identity')
+        : state.target.kind === 'devices'
+          ? t('删除设备', 'Delete device')
+          : t('删除身份', 'Delete identity')
   const conflict =
     error instanceof ApiProblem &&
     ['version_conflict', 'not_found', 'invalid_identity'].includes(error.code)
@@ -218,10 +216,7 @@ export function Editor({ state, session, catalog, dismiss, saved, reload, signOu
     setInvalid(null)
     setBusy(true)
     try {
-      if (state.action === 'account') {
-        await logout(session)
-        signOut(false)
-      } else if (state.action === 'delete') {
+      if (state.action === 'delete') {
         const selected = state.target
         if (selected.kind === 'devices') await devices.remove(session, selected.item)
         else await identities.remove(session, selected.item)
@@ -271,11 +266,6 @@ export function Editor({ state, session, catalog, dismiss, saved, reload, signOu
             <DeviceFields item={state.item} catalog={catalog} tags={tags} setTags={setTags} />
           ) : state.action === 'save-identity' ? (
             <IdentityFields item={state.item} />
-          ) : state.action === 'account' ? (
-            <div className="profile">
-              <span>{session.user.email}</span>
-              <span className="badge">{session.user.plan.toUpperCase()}</span>
-            </div>
           ) : (
             <div className="confirm">
               <strong>{state.target.item.name}</strong>
@@ -312,18 +302,12 @@ export function Editor({ state, session, catalog, dismiss, saved, reload, signOu
               <button className={state.action === 'delete' ? 'danger' : 'primary'} disabled={busy}>
                 {busy ? (
                   <Busy />
-                ) : state.action === 'account' ? (
-                  <LogOut size={16} />
                 ) : state.action === 'delete' ? (
                   <Trash2 size={16} />
                 ) : (
                   <Check size={16} />
                 )}
-                {state.action === 'account'
-                  ? t('退出登录', 'Sign out')
-                  : state.action === 'delete'
-                    ? t('确认删除', 'Delete')
-                    : t('保存', 'Save')}
+                {state.action === 'delete' ? t('确认删除', 'Delete') : t('保存', 'Save')}
               </button>
             )
           )}
