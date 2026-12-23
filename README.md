@@ -151,6 +151,12 @@ Chromium pins the temporary public keys in the test process. Firefox uses Mozill
 
 The [live suite](tools/verify-files.mjs) opens SSH and SFTP together, verifies UTF-8 names, compares uploaded and downloaded bytes, checks empty files and rejects a stale tab's attempt to overwrite a file. It pauses a PUT before redemption to verify cancellation and checks that SSH tab closure preserves file access. Headless runs exercise the browser download manager with the desktop picker disabled. The separate browser suite uses the origin-private file system to verify streaming writes and discard interrupted downloads. Local screenshots under `test-results/files-*.png` mask the test login and host account.
 
+### Check metered traffic
+
+Use the same isolated environment as the file test, plus a Relay fixture with `--files --metered`, its `lab-meter` binary and a Server build with `--metering-dir`. Run `npm run e2e:usage` and repeat with `DN7_BROWSER=firefox`.
+
+The [metering test](tools/verify-usage.mjs) starts with an empty month. It counts binary PTY payloads, uploads a file, downloads it and compares every byte. It reads the account page after the PTY exits and again after the transfer. Both snapshots must match the observed traffic, confirmed high-speed bytes and released reservations. The tiny allowance and overage speed in this fixture are test values only.
+
 ### Continuous integration
 
 A separate Linux job [builds pinned public revisions](scripts/ci-stack.sh) of Server and Relay, checks their Core locks and builds with frozen Cargo dependencies. The [browser checks](scripts/ci-browser.sh) build the preview bundle and run the live account, workspace, multi-tab, snippet and file suites against short-lived loopback services. Firefox uses an isolated NSS profile. No browser credentials, screenshots, terminal output or trace archives are published. Reproduce failures locally with the same two revisions and the commands above.

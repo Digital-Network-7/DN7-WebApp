@@ -22,6 +22,7 @@
     "e2e:tabs": "node tools/verify-tabs.mjs",
     "e2e:snippets": "node tools/verify-snippets.mjs",
     "e2e:agent": "node tools/verify-agent.mjs",
+    "e2e:usage": "node tools/verify-usage.mjs",
     "e2e:files-live": "node tools/verify-files.mjs",
     "e2e:files": "playwright test --config=playwright.files.config.ts"
   },

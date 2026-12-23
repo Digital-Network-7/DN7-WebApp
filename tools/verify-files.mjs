@@ -4,11 +4,18 @@ import { mkdirSync } from 'node:fs'
 import { expect } from '@playwright/test'
 import { fileOrigin, login, origin, withWorkspace } from './workspace-fixture.mjs'
 
+import {
+  button,
+  click,
+  useBrowserDownloads,
+  deliver,
+  refresh,
+  roundTrip,
+  send,
+} from './file-actions.mjs'
+
 const authority = origin + '/api/v1/transfers'
 const browser = process.env.DN7_BROWSER === 'firefox' ? 'firefox' : 'chromium'
-const button = (page, name) =>
-  page.getByRole('button', { name, exact: typeof name === 'string' }).first()
-const click = (page, name) => button(page, name).click()
 const log = (message) => process.stdout.write(message + '\n')
 
 function audit(page, account) {
@@ -64,43 +71,6 @@ function audit(page, account) {
     expect(observed).toEqual(transfers)
     expect(new Set(observed)).toEqual(new Set(['list', 'download', 'upload']))
   }
-}
-
-async function deliver(page, name, expected) {
-  await click(page, '下载 ' + name)
-  await expect(page.getByText('等待保存', { exact: true })).toBeVisible({ timeout: 15000 })
-  const pending = page.waitForEvent('download')
-  await click(page, '保存到本机')
-  const local = await pending
-  const parts = []
-  for await (const part of await local.createReadStream()) parts.push(part)
-  if (!Buffer.concat(parts).equals(expected))
-    throw Error('Downloaded bytes do not match the test data')
-  await click(page, '移除任务 ' + name)
-  await click(page, /SFTP OpenSSH PTY/)
-}
-
-async function send(page, name, buffer) {
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({ name, mimeType: 'application/octet-stream', buffer })
-  await expect(page.getByLabel('远端文件名')).toHaveValue(name)
-  await click(page, '确认上传')
-  return page.getByRole('article', { name }).first()
-}
-async function refresh(page) {
-  const response = page.waitForResponse(
-    (r) => r.url().startsWith(fileOrigin + '/transfer/v1/list/') && r.request().method() === 'GET',
-  )
-  await click(page, '刷新目录')
-  expect((await response).status()).toBe(200)
-}
-async function roundTrip(page, name, buffer) {
-  const job = await send(page, name, buffer)
-  await expect(job.getByRole('status')).toHaveText('已完成', { timeout: 25000 })
-  await click(page, /SFTP OpenSSH PTY/)
-  await refresh(page)
-  await deliver(page, name, buffer)
 }
 
 // A second tab deliberately keeps an old directory snapshot. Its upload
@@ -193,14 +163,7 @@ async function desktop(page, terminal) {
 
 async function exercise(page, account) {
   const verify = audit(page, account)
-  // Exercise the actual browser download manager without a headless OS
-  // picker. File-system writer behavior is covered separately in both engines.
-  await page.addInitScript(() => {
-    Object.defineProperty(globalThis, 'showSaveFilePicker', {
-      configurable: true,
-      value: undefined,
-    })
-  })
+  await useBrowserDownloads(page)
   await login(page, account, authority)
   await click(page, '连接')
   const terminal = page.locator('.shell-session:visible')
