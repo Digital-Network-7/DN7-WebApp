@@ -99,6 +99,11 @@
 .pty .xterm {
   min-height: 100%;
 }
+/* xterm's scroll viewport extends to the container edge. The grid only
+   covers whole character cells, so its default black backdrop can show. */
+.pty .xterm .xterm-viewport {
+  background-color: var(--bg);
+}
 .shell-session > .problem {
   margin: 12px 16px 0;
 }

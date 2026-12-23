@@ -44,7 +44,7 @@ export default function Terminal({ tab, active, initial, extra }: Props) {
       lineHeight: 1.25,
       screenReaderMode: false,
       theme: {
-        background: '#0c1017',
+        background: getComputedStyle(el).getPropertyValue('--bg').trim(),
         foreground: '#dce3f1',
         cursor: '#9db7ff',
         selectionBackground: '#3155a67a',

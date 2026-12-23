@@ -183,6 +183,16 @@ async function exercise(page, account) {
   await expect.poll(() => resizes.at(-1)).toEqual({ cols, rows: rowsCount })
   await run('stty size')
   await expect(rows).toContainText(rowsCount + ' ' + cols)
+  // The PTY uses whole cells. Any remaining pixels below the last row
+  // must show the same surface, even in a viewport between row boundaries.
+  const colors = await pane.evaluate((element) => {
+    const read = (el) => globalThis.getComputedStyle(el).backgroundColor
+    return {
+      surface: read(element.ownerDocument.documentElement),
+      viewport: read(element.querySelector('.xterm-viewport')),
+    }
+  })
+  expect(colors.viewport).toBe(colors.surface)
   mkdirSync('test-results', { recursive: true })
   await page.screenshot({ path: 'test-results/workspace.png' })
   process.stdout.write('Verified live UTF-8, interrupt and terminal size after window resize\n')
