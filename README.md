@@ -28,7 +28,7 @@ Identity profiles contain metadata only. Never paste a real SSH password or priv
 
 ## Account and personal plans
 
-Open your initials to check the current plan, its effective dates, scheduling priority and advertised high-speed bandwidth. The comparison uses the signed-in server's monthly and annual prices in CNY. This panel is read-only. It never requests payment or accepts administrative changes.
+Open your initials to check the current plan, its effective dates, scheduling priority and advertised high-speed bandwidth. The comparison uses the signed-in server's monthly and annual prices in CNY. The plans comparison is read-only. It never requests payment or accepts administrative changes.
 
 The account view reads `GET /api/v1/account/membership` and checks the same session again before rendering a snapshot. While open, it refreshes at plan or month boundaries, on returning to the tab and once per minute while visible. The workspace badge shows the last verified plan. Signing out remains available if this endpoint is offline or missing.
 
@@ -41,6 +41,18 @@ Expand **Usage history** to load the last six months, including the current UTC 
 Historical data remains readable when metering is off. An unavailable history endpoint does not prevent viewing the current plan or signing out. The view checks the signed-in session again before showing a response and drops the history when the page is hidden.
 
 The meter compares confirmed high-speed consumption with the current plan only when that plan has a positive allowance. After a downgrade, consumption may exceed the new allowance. The view preserves the full usage figures and flags the excess. Missing allowances and overage speeds stay unspecified.
+
+## Account security
+
+Open your initials and choose **Account security**. The current browser login appears separately from other logins, even when membership data is unavailable. Browser and platform labels are estimates. Compare the UTC issue and expiry times and the short ID before deciding. Matching prefixes expand automatically. **Load more logins** reads the next 25 or fewer entries. Refresh from the first page if the list changes or a cursor expires.
+
+- **Revoke** asks you to confirm a single other login. The current login has no revoke button.
+- **Sign out other logins** requires your current password and retains this login. It also covers logins on pages you have not loaded.
+- **Change password** requires the current password and two identical copies of a different new password. Use 12–128 UTF-8 bytes. Spaces and character sequences are preserved. A confirmed change signs out all browsers, including this one.
+
+Affected terminal and file grants end. Save staged downloads before signing out. Check the remote file before retrying any upload with an uncertain result. Paired Agents remain linked.
+
+The [security client](src/account/logins.ts) checks the signed-in session on every page and before a write. Password fields clear before submission. The client never stores passwords or places them in a URL. If the response is lost, refresh the list or sign in again to verify the outcome. No action is automatically repeated. The [isolated browser tests](tests/security.spec.ts) cover these flows using synthetic accounts.
 
 ## SSH host key review
 

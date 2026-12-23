@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, ScanFace, Server, SquareTerminal } from 'lucide-react'
-import type { Session } from '../api/models'
+import type { PasswordNotice, Session } from '../api/models'
 import { authenticate } from '../api/client'
 import { describe } from '../api/problems'
 import { Logo, Problem, Busy } from '../ui/common'
@@ -37,9 +37,11 @@ function BrandArt() {
 export function Auth({
   onSession,
   expired,
+  passwordNotice,
 }: {
   onSession: (session: Session) => void
   expired: boolean
+  passwordNotice?: PasswordNotice
 }) {
   const { t } = useLocale()
   const [register, setRegister] = useState(false)
@@ -48,10 +50,12 @@ export function Auth({
   const [error, setError] = useState<unknown>(null)
   const [invalidSize, setInvalidSize] = useState(false)
   const [showExpiry, setShowExpiry] = useState(expired)
+  const [notice, setNotice] = useState(passwordNotice)
   const action = register ? t('创建账户', 'Create account') : t('登录', 'Sign in')
   function reset() {
     setRegister(!register)
     setShowExpiry(false)
+    setNotice(undefined)
     setVisible(false)
     setInvalidSize(false)
     setError(null)
@@ -67,6 +71,7 @@ export function Auth({
     setInvalidSize(size < 12 || size > 128)
     setError(null)
     setShowExpiry(false)
+    setNotice(undefined)
     if (size < 12 || size > 128) return
     setBusy(true)
     try {
@@ -99,7 +104,23 @@ export function Auth({
               : t('登录 DN7', 'Sign in to DN7')}
           </h1>
           <form method="post" onSubmit={submit}>
-            {showExpiry && (
+            {notice === 'changed' && (
+              <p className="hint" role="status">
+                {t(
+                  '密码已更新，所有浏览器均已退出。请使用新密码重新登录。',
+                  'Password updated. All browsers were signed out. Sign in with your new password.',
+                )}
+              </p>
+            )}
+            {notice === 'unknown' && (
+              <Problem>
+                {t(
+                  '无法确认密码是否已更新。未自动重试，请重新登录核对。',
+                  'The password update is unconfirmed. DN7 did not retry. Sign in again to check.',
+                )}
+              </Problem>
+            )}
+            {!notice && showExpiry && (
               <Problem>
                 {t('登录状态已变更，请重新登录。', 'Your session changed. Sign in again.')}
               </Problem>

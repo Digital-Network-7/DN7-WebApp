@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronRight, LockKeyhole, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
 import { ApiProblem, logout, membership } from '../api/client'
-import type { Session } from '../api/models'
+import type { Session, SignOut } from '../api/models'
 import { describe } from '../api/problems'
 import { Busy, Dialog, IconButton, Problem } from '../ui/common'
 import { useLocale, type Translate } from '../ui/locale'
+import { Security } from './Security'
 import { History } from './UsageHistory'
 import { Bytes, Usage } from './Usage'
 import { display, order, price, utc, type Membership, type Tier } from './membership'
@@ -137,7 +138,7 @@ interface Props {
   inUse: boolean
   dismiss: () => void
   verified: (data: Membership) => void
-  signOut: (expired: boolean) => void
+  signOut: SignOut
 }
 export function Account({ session, inUse, dismiss, verified, signOut }: Props) {
   const { t } = useLocale()
@@ -148,6 +149,15 @@ export function Account({ session, inUse, dismiss, verified, signOut }: Props) {
   const [busy, setBusy] = useState(false)
   const request = useRef<AbortController | undefined>(undefined)
   const revision = useRef(0)
+  const [security, setSecurity] = useState(false)
+  const entry = useRef<HTMLButtonElement>(null)
+  const returning = useRef(false)
+  useLayoutEffect(() => {
+    if (!security && returning.current) {
+      entry.current?.focus()
+      returning.current = false
+    }
+  }, [security])
 
   const refresh = useCallback(async () => {
     request.current?.abort()
@@ -172,11 +182,12 @@ export function Account({ session, inUse, dismiss, verified, signOut }: Props) {
     }
   }, [session, verified, signOut])
   useEffect(() => {
+    if (security) return
     void refresh()
     return () => request.current?.abort()
-  }, [refresh])
+  }, [refresh, security])
   useEffect(() => {
-    if (busy || loading || !data) return
+    if (security || busy || loading || !data) return
     const visible = () => {
       if (!document.hidden) void refresh()
     }
@@ -189,7 +200,7 @@ export function Account({ session, inUse, dismiss, verified, signOut }: Props) {
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [data, busy, loading, refresh])
+  }, [security, data, busy, loading, refresh])
 
   async function exit() {
     if (busy) return
@@ -207,6 +218,26 @@ export function Account({ session, inUse, dismiss, verified, signOut }: Props) {
       setBusy(false)
     }
   }
+  if (security)
+    return (
+      <Security
+        session={session}
+        signOut={signOut}
+        dismiss={dismiss}
+        back={() => {
+          returning.current = true
+          setSecurity(false)
+        }}
+      />
+    )
+  function enterSecurity() {
+    request.current?.abort()
+    setData(undefined)
+    setError(undefined)
+    setExitError(undefined)
+    setLoading(true)
+    setSecurity(true)
+  }
   return (
     <Dialog title={t('账户', 'Account')} dismiss={dismiss} locked={busy} className="account-dialog">
       <div className="account-summary">
@@ -216,6 +247,16 @@ export function Account({ session, inUse, dismiss, verified, signOut }: Props) {
         <div>
           <strong>{session.user.email}</strong>
           {data && <span>{display[data.plan]}</span>}
+          <button
+            ref={entry}
+            className="account-security link"
+            onClick={enterSecurity}
+            disabled={busy}
+          >
+            <LockKeyhole size={14} />
+            {t('账户安全', 'Account security')}
+            <ChevronRight size={14} />
+          </button>
         </div>
         <IconButton
           label={t('刷新会员资料', 'Refresh membership')}

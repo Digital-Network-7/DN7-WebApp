@@ -28,7 +28,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react'
-import type { Catalog, Session } from '../api/models'
+import type { Catalog, Session, SignOut } from '../api/models'
 import { describe } from '../api/problems'
 import { IconButton, Logo, Problem, Busy } from '../ui/common'
 import { useLocale, LanguageButton } from '../ui/locale'
@@ -46,7 +46,7 @@ import {
 
 interface Props {
   session: Session
-  signOut: (expired: boolean) => void
+  signOut: SignOut
 }
 const FileDock = lazy(() => import('../transfer/Dock'))
 const empty: Catalog = { devices: [], identities: [] }
