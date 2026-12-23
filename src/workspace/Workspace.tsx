@@ -1,14 +1,16 @@
+import { useFiles } from '../transfer/useFiles'
 import { useAgents } from '../agent/useAgents'
 import { AgentDialog, ChooseMethod, type AgentAction } from '../agent/Pair'
 import { AgentDetails, AgentRows } from '../agent/Device'
 import type { AgentDevice, Binding } from '../agent/wire'
 import { useTabs, TabList, Terminals } from '../terminal/Tabs'
 import { useBindings } from '../terminal/useBindings'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   ChevronDown,
   ChevronRight,
   FolderOpen,
+  ArrowDownUp,
   KeyRound,
   PanelLeft,
   PanelLeftClose,
@@ -39,6 +41,7 @@ interface Props {
   session: Session
   signOut: (expired: boolean) => void
 }
+const FileDock = lazy(() => import('../transfer/Dock'))
 const empty: Catalog = { devices: [], identities: [] }
 
 function Browser({
@@ -257,6 +260,11 @@ export function Workspace({ session, signOut }: Props) {
   const tabs = useTabs()
   const bindings = useBindings(session, snapshot, signOut)
   const candidate = isDevice && d ? bindings.candidate(d) : undefined
+  const files = useFiles(session, snapshot, signOut)
+  const ssh = tabs.items.find((tab) => tab.id === tabs.active)
+  const fileDevice = ssh?.deviceId ?? (isDevice && !agent ? d?.id : undefined)
+  const access = fileDevice ? files.state.links.get(fileDevice) : undefined
+  const activeFiles = files.state.jobs.filter((job) => job.active).length
   const modalOpen = dialog !== null || agentModal !== null
   const currentLabel =
     agent?.device_name ??
@@ -271,7 +279,7 @@ export function Workspace({ session, signOut }: Props) {
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (modalOpen) return
+      if (modalOpen || (event.target instanceof Element && event.target.closest('dialog'))) return
       if (event.ctrlKey && event.target instanceof HTMLElement && event.target.closest('.xterm'))
         return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -351,6 +359,21 @@ export function Workspace({ session, signOut }: Props) {
         >
           <KeyRound size={20} />
         </IconButton>
+        {(files.state.focus || files.state.jobs.length > 0) && (
+          <IconButton
+            className="file-toggle"
+            current={files.state.visible}
+            label={t('文件任务', 'File tasks') + (activeFiles ? ' (' + activeFiles + ')' : '')}
+            action={() =>
+              files.state.visible
+                ? files.queue.minimize()
+                : files.queue.show(files.state.jobs.length ? 'tasks' : 'browser')
+            }
+          >
+            <ArrowDownUp size={19} />
+            {activeFiles > 0 && <span aria-hidden="true">{activeFiles}</span>}
+          </IconButton>
+        )}
         <span className="space" />
         <LanguageButton compact />
         <IconButton
@@ -400,6 +423,11 @@ export function Workspace({ session, signOut }: Props) {
           )}
           <TabList tabs={tabs} />
           <span className="space" />
+          {ssh && access && ssh.identityId === access.identity_id && (
+            <IconButton label={'SFTP · ' + access.name} action={() => files.queue.open(access)}>
+              <FolderOpen size={17} />
+            </IconButton>
+          )}
           <IconButton
             label={t('刷新列表', 'Refresh list')}
             disabled={refreshing || agents.busy}
@@ -428,6 +456,14 @@ export function Workspace({ session, signOut }: Props) {
             )}
           </Problem>
         )}
+        {files.state.failed && (
+          <Problem>
+            {t(
+              '未能验证文件操作许可，请刷新重试。',
+              'Could not verify file access. Refresh to retry.',
+            )}
+          </Problem>
+        )}
         <Terminals tabs={tabs} />
         {tabs.active ? null : agent ? (
           <AgentDetails
@@ -442,6 +478,7 @@ export function Workspace({ session, signOut }: Props) {
             catalog={records}
             show={setDialog}
             navigate={navigate}
+            openFiles={access ? () => files.queue.open(access) : undefined}
             openTerminal={candidate ? () => tabs.open(candidate) : undefined}
           />
         ) : snapshot ? (
@@ -467,6 +504,18 @@ export function Workspace({ session, signOut }: Props) {
           <span className="badge">{session.user.plan.toUpperCase()}</span>
         </footer>
       </main>
+      {files.state.visible && (
+        <Suspense
+          fallback={
+            <div role="status" className="file-opening">
+              <Busy />
+              {t('正在打开文件面板', 'Opening files')}
+            </div>
+          }
+        >
+          <FileDock {...files} />
+        </Suspense>
+      )}
       {agentModal === 'choose' ? (
         <ChooseMethod
           dismiss={() => setAgentModal(null)}

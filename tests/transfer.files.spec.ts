@@ -1,0 +1,352 @@
+import { test, expect, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { randomUUID } from 'node:crypto'
+import { catalog, grant, origin, report, target } from './file-helpers'
+import type { Create, Operation, Status } from '../src/transfer/wire'
+
+const item = '项目 2026'
+const literal = 'notes%2F代码.txt'
+const entries = [
+  { name: 'Archive', kind: 'directory' },
+  { name: item, kind: 'directory' },
+  { name: literal, kind: 'file', bytes: '3' },
+  { name: 'too-large', kind: 'file', bytes: '33554433' },
+  { name: 'readme.md', kind: 'file', bytes: '8192' },
+  { name: 'remote-link', kind: 'link' },
+  { name: 'dev', kind: 'other' },
+]
+const csrf = 'fixture-csrf'
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).first()
+const click = (page: Page, name: string) => button(page, name).click()
+
+async function fixture(
+  page: Page,
+  operations: Operation[] = ['list', 'download', 'upload'],
+  override = {},
+) {
+  const intents = new Map<string, Create>()
+  const measurements = {
+    requests: [] as Create[],
+    data: [] as Operation[],
+    deletes: 0,
+    checks: 0,
+    outcome: 'succeeded' as Status['phase'],
+    hold: false,
+    dropped: false,
+    truncated: false,
+    revision: 1,
+    capabilities: 0,
+  }
+  let release = () => {}
+  const unblock = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const headers = {
+    'Access-Control-Allow-Origin': 'http://localhost:5173',
+    'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Expose-Headers':
+      'Content-Length, Content-Type, X-DN7-Transfer-Id, Content-Encoding',
+  }
+  const account = {
+    user: { id: randomUUID(), email: 'example@example.invalid', plan: 'free' },
+    csrf_token: csrf,
+  }
+  await page.route('**/api/v1/auth/me', (r) => r.fulfill({ json: account }))
+  await page.route('**/api/v1/agent/devices', (r) =>
+    r.fulfill({ json: { enabled: false, items: [] } }),
+  )
+  await page.route('**/api/v1/devices', (r) =>
+    r.fulfill({
+      json: {
+        items: catalog.devices.map((d) => ({ ...d, version: measurements.revision })),
+        next_cursor: null,
+      },
+    }),
+  )
+  await page.route('**/api/v1/identities', (r) =>
+    r.fulfill({ json: { items: catalog.identities, next_cursor: null } }),
+  )
+  await page.route('**/api/v1/transfers**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    if (path.endsWith('/capabilities')) {
+      measurements.capabilities++
+      const { name, permits, ...desc } = target
+      expect(permits(origin)).toBeTruthy()
+      expect(name).toBe(target.name)
+      return route.fulfill({ json: { items: [{ ...desc, operations, ...override }] } })
+    }
+    if (req.method() !== 'GET') expect(req.headers()['x-csrf-token']).toBe(csrf)
+    expect(req.headers().authorization).toBeUndefined()
+    if (path.endsWith('/transfers')) {
+      expect(req.headers()['idempotency-key']).toMatch(/^[a-f0-9-]{36}$/)
+      const op = req.postDataJSON() as Create
+      const id = randomUUID()
+      intents.set(id, op)
+      measurements.requests.push(op)
+      return route.fulfill({ status: 201, json: grant(op.operation, id) })
+    }
+    const id = path.split('/').at(-1)!
+    const op = intents.get(id)!
+    const cancel = req.method() === 'DELETE'
+    if (cancel) measurements.deletes++
+    else measurements.checks++
+    const phase = cancel ? 'cancelled' : measurements.outcome
+    const size = op.operation === 'upload' ? Number(op.upload_bytes) : 3
+    return route.fulfill({
+      json: {
+        ...report(
+          op.operation,
+          phase,
+          phase === 'streaming' || cancel ? 0 : size,
+          phase === 'streaming' ? 1 : 5,
+        ),
+        transfer_id: id,
+        cleanup_pending: phase === 'uncertain',
+      },
+    })
+  })
+  await page.route(origin + '/**', async (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const id = req.url().split('/').at(-1)!
+    const op = intents.get(id)!
+    expect(req.url()).toBe(grant(op.operation, id).relay_url)
+    const sent = await req.allHeaders()
+    expect(sent['x-csrf-token']).toBeUndefined()
+    expect(sent.cookie).toBeUndefined()
+    expect(sent.authorization === 'Bearer ' + grant(op.operation, id).ticket).toBe(true)
+    measurements.data.push(op.operation)
+    if (op.operation === 'list')
+      return route.fulfill({ headers, json: { transfer_id: id, entries: op.path ? [] : entries } })
+    if (op.operation === 'download')
+      return route.fulfill({
+        headers: {
+          ...headers,
+          'Content-Type': 'application/octet-stream',
+          'Content-Length': '3',
+          'X-DN7-Transfer-Id': id,
+        },
+        body: Buffer.from(measurements.truncated ? 'ab' : 'abc'),
+      })
+    expect(req.method()).toBe('PUT')
+    expect(sent['content-type']).toBe('application/octet-stream')
+    if (measurements.hold) await unblock
+    if (measurements.dropped) return route.abort()
+    return route.fulfill({
+      headers,
+      json: {
+        ...report(op.operation, measurements.outcome, Number(op.upload_bytes)),
+        transfer_id: id,
+      },
+    })
+  })
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined })
+  })
+  await page.goto('/')
+  await expect.poll(() => measurements.capabilities).toBe(1)
+  return { api: measurements, release }
+}
+async function accessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze()
+  expect(violations.map((v) => ({ id: v.id, target: v.nodes.map((n) => n.target) }))).toEqual([])
+}
+async function select(page: Page, name = 'new.bin', body = 'abc') {
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(body) })
+}
+test('browses literal names, skips links, stages verified bytes and releases memory', async ({
+  page,
+}) => {
+  const { api } = await fixture(page)
+  expect(api.requests).toHaveLength(0)
+  await click(page, 'SFTP')
+  await expect(page.getByText(literal, { exact: true })).toBeVisible()
+  await accessible(page)
+  await expect(button(page, '下载 remote-link')).toHaveCount(0)
+  await page.getByRole('button', { name: new RegExp(item) }).click()
+  await expect(page.getByText('此目录为空')).toBeVisible()
+  await click(page, '上级目录')
+  await click(page, '下载 too-large')
+  await expect(page.getByRole('alert')).toContainText('32 MiB')
+  expect(api.data).toEqual(['list', 'list', 'list'])
+  await click(page, '下载 ' + literal)
+  await expect(page.getByText('等待保存')).toBeVisible()
+  await accessible(page)
+  const event = page.waitForEvent('download')
+  await click(page, '保存到本机')
+  const file = await event
+  // Firefox sanitizes a literal percent sign in local download suggestions.
+  // The exact remote path in the signed request is asserted below.
+  expect([literal, literal.replace('%', '_')]).toContain(file.suggestedFilename())
+  const bytes: Buffer[] = []
+  for await (const chunk of await file.createReadStream()) bytes.push(chunk)
+  expect(Buffer.concat(bytes).toString()).toBe('abc')
+  expect(api.requests.map((r) => r.path)).toEqual(['', item, '', literal])
+  await click(page, '移除任务 ' + literal)
+  await expect(page.getByText('暂无文件任务')).toBeVisible()
+})
+test('requires confirmation, handles zero bytes and forbids an existing destination', async ({
+  page,
+}) => {
+  const { api } = await fixture(page, ['upload', 'list'])
+  await click(page, 'SFTP')
+  await expect(page.getByText('上传文件')).toBeVisible()
+  await expect(button(page, '下载 ' + literal)).toHaveCount(0)
+  await select(page, literal, '')
+  await click(page, '确认上传')
+  await expect(page.getByRole('alert')).toContainText('同名条目')
+  expect(api.requests).toHaveLength(1)
+  await page.getByLabel('远端文件名').fill('new%2F.txt')
+  await click(page, '确认上传')
+  await expect(page.getByText('已完成')).toBeVisible()
+  expect(api.requests[1]).toMatchObject({
+    operation: 'upload',
+    path: 'new%2F.txt',
+    upload_bytes: '0',
+  })
+  expect(api.data).toEqual(['list', 'upload'])
+})
+test('handles a lost PUT response as uncertain, including cleanup and status-only follow-up', async ({
+  page,
+}) => {
+  const { api } = await fixture(page, ['upload'])
+  api.dropped = true
+  api.outcome = 'uncertain'
+  await click(page, 'SFTP')
+  await select(page)
+  await page.getByLabel('上传目标路径').fill('../unsafe')
+  await click(page, '确认上传')
+  await expect(page.getByRole('alert')).toBeVisible()
+  expect(api.requests).toHaveLength(0)
+  await page.getByLabel('上传目标路径').fill('nested/new.bin')
+  await click(page, '确认上传')
+  await expect(page.getByText('提交待确认')).toBeVisible()
+  await expect(page.getByText(/待清理/)).toBeVisible()
+  await expect(button(page, '取消任务')).toHaveCount(0)
+  await click(page, '查询状态')
+  await expect.poll(() => api.checks).toBe(2)
+  await page.getByRole('button', { name: /SFTP Workspace/ }).click()
+  await select(page)
+  await page.getByLabel('上传目标路径').fill('nested/new.bin')
+  await click(page, '确认上传')
+  await expect(page.getByRole('alert')).toContainText('相同路径')
+  expect(api.requests).toHaveLength(1)
+  expect(api.data).toEqual(['upload'])
+})
+test('keeps a transfer independent of the dock and cancels it exactly once', async ({ page }) => {
+  const { api, release } = await fixture(page, ['upload'])
+  api.hold = true
+  api.outcome = 'streaming'
+  try {
+    await click(page, 'SFTP')
+    await select(page)
+    await click(page, '确认上传')
+    await expect.poll(() => api.data.length).toBe(1)
+    await click(page, '收起文件面板')
+    expect(api.deletes).toBe(0)
+    await click(page, '文件任务 (1)')
+    await click(page, '取消任务')
+    await expect(page.getByText('已取消')).toBeVisible()
+    expect(api.deletes).toBe(1)
+  } finally {
+    release()
+  }
+})
+test('revokes a stale in-flight transfer when the catalog version changes', async ({ page }) => {
+  const { api, release } = await fixture(page, ['upload'])
+  api.hold = true
+  api.outcome = 'streaming'
+  try {
+    await click(page, 'SFTP')
+    await select(page)
+    await click(page, '确认上传')
+    await expect.poll(() => api.data.length).toBe(1)
+    api.revision = 2
+    await click(page, '刷新列表')
+    await expect(page.getByText('已取消')).toBeVisible()
+    await expect(button(page, 'SFTP')).toHaveCount(0)
+    expect(api.deletes).toBe(1)
+  } finally {
+    release()
+  }
+})
+test('uses an accessible narrow dialog, restores focus and permits a direct download only', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 620 })
+  const { api } = await fixture(page, ['download'])
+  await click(page, 'SFTP')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await expect(button(page, '上传文件')).toHaveCount(0)
+  await accessible(page)
+  await page.getByLabel('远端文件路径').fill('项目/notes.txt')
+  await click(page, '下载')
+  await expect(page.getByText('等待保存')).toBeVisible()
+  expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(button(page, 'SFTP')).toBeFocused()
+  expect(api.data).toEqual(['download'])
+})
+test('ignores a valid but unapproved origin without sending transfer requests', async ({
+  page,
+}) => {
+  const { api } = await fixture(page, ['list'], { relay_origin: 'https://different.invalid' })
+  await expect(page.getByRole('heading', { name: target.name })).toBeVisible()
+  await expect(button(page, 'SFTP')).toHaveCount(0)
+  expect(api.data).toEqual([])
+})
+for (const truncated of [false, true]) {
+  test(
+    'direct file stream with ' + (truncated ? 'truncation' : 'complete body'),
+    async ({ page }) => {
+      const { api } = await fixture(page, ['download'])
+      api.truncated = truncated
+      await page.evaluate(async () => {
+        const root = await navigator.storage.getDirectory()
+        const file = await root.getFileHandle('local.txt', { create: true })
+        const writer = await file.createWritable()
+        await writer.write('original content')
+        await writer.close()
+        Object.defineProperty(window, 'showSaveFilePicker', {
+          configurable: true,
+          value: async () => file,
+        })
+      })
+      await click(page, 'SFTP')
+      await page.getByLabel('远端文件路径').fill('remote.txt')
+      await click(page, '下载')
+      await expect(page.getByText(truncated ? '未完成' : '已完成', { exact: true })).toBeVisible()
+      const value = await page.evaluate(async () => {
+        const root = await navigator.storage.getDirectory()
+        const handle = await root.getFileHandle('local.txt')
+        return (await handle.getFile()).text()
+      })
+      expect(value).toBe(truncated ? 'original content' : 'abc')
+      expect(api.data).toEqual(['download'])
+    },
+  )
+}
+test('a dismissed native save picker never creates a task', async ({ page }) => {
+  const { api } = await fixture(page, ['download'])
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', {
+      configurable: true,
+      value: async () => {
+        throw new DOMException('cancel', 'AbortError')
+      },
+    })
+  })
+  await click(page, 'SFTP')
+  await page.getByLabel('远端文件路径').fill('remote.txt')
+  await click(page, '下载')
+  await expect(button(page, '下载')).toBeEnabled()
+  expect(api.requests).toHaveLength(0)
+})

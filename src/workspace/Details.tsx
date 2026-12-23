@@ -51,12 +51,13 @@ function Entry({ label, children }: { label: string; children: ReactNode }) {
 
 interface Props {
   openTerminal?: () => void
+  openFiles?: () => void
   target: Selection
   catalog: Catalog
   show: (state: DialogState) => void
   navigate: (selection: Selection) => void
 }
-export function Details({ target, catalog, show, navigate, openTerminal }: Props) {
+export function Details({ target, catalog, show, navigate, openTerminal, openFiles }: Props) {
   const { t } = useLocale()
   const device = target.kind === 'devices' ? target.item : null
   const selected = target.kind === 'identities' ? target.item : null
@@ -84,6 +85,12 @@ export function Details({ target, catalog, show, navigate, openTerminal }: Props
             <button className="primary" onClick={openTerminal}>
               <SquareTerminal size={16} />
               {t('连接', 'Connect')}
+            </button>
+          )}
+          {device && openFiles && (
+            <button className="secondary" onClick={openFiles}>
+              <FolderOpen size={15} />
+              SFTP
             </button>
           )}
           <button

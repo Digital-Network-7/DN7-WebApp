@@ -17,7 +17,10 @@ export async function output(
   size: bigint,
 ): Promise<Sink> {
   if (handle) {
-    const stream = await handle.createWritable()
+    // Request exclusive access where supported. The queue also prevents two
+    // active jobs from writing the same local handle within this tab.
+    const options = { keepExistingData: false, mode: 'exclusive' }
+    const stream = await handle.createWritable(options)
     return {
       write: async (bytes) => stream.write(bytes.slice()),
       finish: async () => {
@@ -28,21 +31,22 @@ export async function output(
     }
   }
   ensure(size <= BigInt(memoryLimit))
-  const buffers: ArrayBuffer[] = []
+  // One bounded allocation avoids retaining an object per tiny network read.
+  const buffer = new Uint8Array(Number(size))
   let used = 0
   return {
     async write(bytes) {
       used += bytes.byteLength
       ensure(used <= memoryLimit && BigInt(used) <= size)
-      buffers.push(bytes.slice().buffer)
+      buffer.set(bytes, used - bytes.byteLength)
     },
     async finish() {
-      const blob = new Blob(buffers, { type: 'application/octet-stream' })
-      buffers.length = 0
+      const blob = new Blob([buffer], { type: 'application/octet-stream' })
+      buffer.fill(0)
       return blob
     },
     async abort() {
-      buffers.length = 0
+      buffer.fill(0)
     },
   }
 }

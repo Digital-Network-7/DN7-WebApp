@@ -500,3 +500,41 @@ bdi {
     font-size: 11px;
   }
 }
+.rail .file-toggle {
+  position: relative;
+}
+.file-toggle > span {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  font-size: 10px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  min-width: 17px;
+  line-height: 15px;
+  color: var(--bg);
+  background: #9ab4ff;
+}
+.file-opening {
+  position: fixed;
+  right: 20px;
+  top: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  padding: 12px 16px;
+  background: var(--pane);
+}
+.workspace:has(.file-dock) .detail {
+  padding-inline: 26px;
+}
+.entity-header:has(.primary + .secondary + .secondary),
+.workspace:has(.file-dock) .entity-header {
+  flex-wrap: wrap;
+}
+.entity-header:has(.primary + .secondary + .secondary) .entity-heading,
+.workspace:has(.file-dock) .entity-heading {
+  flex-basis: 120px;
+}

@@ -26,3 +26,5 @@ jobs:
       - run: npx playwright install --with-deps chromium firefox
       - run: npm run e2e
       - run: DN7_BROWSER=firefox npm run e2e
+      - run: npm run e2e:files
+      - run: DN7_BROWSER=firefox npm run e2e:files

@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
-  testIgnore: '**/*.live.spec.ts',
+  testIgnore: ['**/*.live.spec.ts', '**/*.files.spec.ts'],
   use: {
     baseURL: 'http://localhost:5173',
     browserName: process.env.DN7_BROWSER === 'firefox' ? 'firefox' : 'chromium',

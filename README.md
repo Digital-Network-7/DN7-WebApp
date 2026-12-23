@@ -24,7 +24,7 @@ Open [localhost:5173](http://localhost:5173) in a current browser. Keep the host
 3. In **Devices**, add a hostname or bare IP, select the identity, and set the group and tags. Use ⌘K or Ctrl+K to search. An IPv6 host is stored without brackets.
 4. Follow the identity link to see all devices that reference it. Unlink an identity before deleting it.
 
-Identity profiles contain metadata only. Never paste a real SSH password or private key into a field. SSH becomes available for explicitly provisioned sessions. SFTP and SSH over an Agent tunnel require additional integrations.
+Identity profiles contain metadata only. Never paste a real SSH password or private key into a field. SSH and file tasks have independent permissions. Agent enrollment alone does not grant either.
 
 ## SSH terminal
 
@@ -33,6 +33,19 @@ To enable the connection button, set `VITE_DN7_RELAY_ALLOWLIST` at build time to
 Each new tab requests a distinct grant. Only after the assigned Relay acknowledges the request, session, terminal size, and output window does [xterm.js](https://xtermjs.org/) accept keyboard input. Resizes are sent in character cells. Output is acknowledged after rendering, in raw bytes. Disconnected tabs never resend input. The browser keeps terminal contents and tickets only in memory.
 
 The [terminal](tests/contract-v1.json), [Agent](tests/agent-v1.json) and [file task](tests/transfer-v1.json) fixtures preserve the original JSON text, including malformed examples. Run `npm run sync:core -- ../DN7-Core` to regenerate them from the exact commit verified by the [sync script](scripts/sync-core.mjs).
+
+## SFTP files
+
+Build with `VITE_DN7_TRANSFER_ALLOWLIST` set to the approved HTTPS origins, separated by commas. Use canonical origins such as `https://files.example.invalid:17445` without a trailing slash, path or parameters. Give file relays a hostname separate from the workbench. File access defaults to disabled. The [Core V1 contract](https://github.com/Digital-Network-7/DN7-Core/tree/main/contracts/transfer/v1) requires Server to authorize the exact device, identity, revisions and operation. This build setting can only narrow those permissions.
+
+Select **SFTP** on the device or the folder icon in its terminal. The panel becomes a drawer on narrow screens. Closing a terminal or minimizing the panel leaves authorized file tasks running. Return to the queue from the navigation rail. Removing a binding or changing a device revision stops affected jobs. Task history is in memory. Save staged files and copy any unresolved task IDs before leaving the page.
+
+- Browse only the assigned root. Links cannot be followed. Without list access, enter an exact relative path. Names preserve UTF-8 and literal percent signs on the remote side.
+- Choose a local file, review the destination and confirm creation. Uploads never overwrite existing entries. Progress counts bytes confirmed by Server. Refresh the folder to see new files.
+- In browsers with a native save picker, downloads stream to a temporary writer. Publication requires exact length, end of stream and remote success. Other browsers share a 32 MiB staging budget across tasks. Choose **Save a copy** once verified. Browsers can sanitize local filenames.
+- After an interruption, use **Verify status**. The client does not replay writes. An uncertain commit may have created a file. Keep the task ID and check the destination before any further upload. A cleanup notice refers to a possible remote temporary entry.
+
+The data request sends a single-use bearer ticket only to the approved origin, with browser credentials omitted and redirects disabled. Keep transfer credentials, paths and bodies out of logs. The [browser suite](tests/transfer.files.spec.ts) uses isolated HTTP fixtures and real browser file streams, including checks that a short response preserves the original local file.
 
 ## Pair an Agent
 
@@ -57,6 +70,8 @@ npm run build
 npx playwright install chromium firefox
 npm run e2e
 DN7_BROWSER=firefox npm run e2e
+npm run e2e:files
+DN7_BROWSER=firefox npm run e2e:files
 ```
 
 Unit tests exercise the API boundary and input handling. The browser suite uses test-only HTTP fixtures for errors, mobile layouts, and keyboard navigation. For the live suite, build DN7 Server first and leave both local ports free.

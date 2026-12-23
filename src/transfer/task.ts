@@ -82,6 +82,8 @@ export class Task {
   private polling?: AbortController
   private sent = false
   private cancelled = false
+  private cancellation?: Promise<Status | undefined>
+  private uploadOutcome?: Status
 
   constructor(
     readonly target: Target,
@@ -159,7 +161,13 @@ export class Task {
         const record = await this.api.status(this.remoteId, controller.signal)
         if (controller.signal.aborted) return
         this.apply(record)
-        // A progress read alone never publishes a local download.
+        // A lost PUT response need not keep a confirmed upload open forever.
+        // Only this upload poll can resolve a stalled data request.
+        if (['succeeded', 'cancelled', 'failed', 'uncertain'].includes(record.phase)) {
+          this.uploadOutcome = record
+          this.stop.abort()
+          return
+        }
         if (record.phase === 'committing') this.set('committing')
         else this.changed(this)
       } catch {
@@ -202,6 +210,10 @@ export class Task {
         this.set('review', 'lost')
     }
   }
+  private cancelRemote(id: string) {
+    this.cancellation ??= this.api.cancel(id).catch(() => undefined)
+    return this.cancellation
+  }
   private async reconcile(cancel: boolean) {
     if (this.checking) return
     this.checking = true
@@ -217,9 +229,11 @@ export class Task {
         }
       }
       ensure(this.remoteId)
-      this.resolve(
-        cancel ? await this.api.cancel(this.remoteId) : await this.api.status(this.remoteId),
-      )
+      const result = cancel
+        ? await this.cancelRemote(this.remoteId)
+        : await this.api.status(this.remoteId)
+      ensure(result)
+      this.resolve(result)
     } catch {
       // Only read-only verification can follow an indeterminate commit.
       this.set(this.record?.phase === 'uncertain' ? 'uncertain' : 'review', issue ?? 'lost')
@@ -233,6 +247,8 @@ export class Task {
   cancel() {
     if (!this.canCancel) return
     this.cancelled = true
+    // Do not wait on a blocked browser write to revoke the remote lease.
+    if (this.remoteId) void this.cancelRemote(this.remoteId)
     this.stop.abort()
     this.stopPolling()
     if (this.phase === 'review') void this.reconcile(true)
@@ -317,6 +333,10 @@ export class Task {
     } catch (error) {
       this.stopPolling()
       this.stop.abort()
+      if (this.uploadOutcome) {
+        this.resolve(this.uploadOutcome)
+        return
+      }
       if (sink) await sink.abort().catch(() => {})
       if (
         !this.remoteId &&
