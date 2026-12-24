@@ -26,8 +26,20 @@
 }
 .auth-page footer {
   color: var(--dim);
+  flex-wrap: wrap;
   font-size: 12px;
   letter-spacing: 0.02em;
+}
+.auth-page footer a {
+  color: var(--sub);
+  text-underline-offset: 3px;
+}
+@media (max-width: 520px) {
+  .auth-page footer a {
+    order: 1;
+    width: 100%;
+    text-align: center;
+  }
 }
 .language {
   color: var(--sub);

@@ -200,6 +200,11 @@ export function Auth({
       </div>
       <footer>
         <span>Digital Network Seven</span>
+        {!registrationEnabled() && (
+          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
+            沪ICP备2026021336号
+          </a>
+        )}
         <span>第七网络</span>
       </footer>
     </main>
