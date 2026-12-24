@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { ApiProblem, sameOrigin } from '../api/client'
+import { ApiProblem } from '../api/client'
+import { fetchApi } from '../api/transport'
 import { decode, decodeList, ensure, LIST_BYTES, ProtocolFault, readJSON, uuid } from '../api/wire'
 import {
   allowed,
@@ -14,7 +15,7 @@ import {
   type Target,
 } from './wire'
 
-const control = '/api/v1/transfers'
+const control = 'transfers'
 const failure = z.strictObject({ error: z.strictObject({ code: z.string() }) })
 
 export interface Intent {
@@ -47,8 +48,7 @@ export class TransferApi {
     }
     const timeout = AbortSignal.timeout(12_000)
     try {
-      const response = await fetch(control + path, {
-        ...sameOrigin,
+      const response = await fetchApi(control + path, {
         method,
         headers,
         body: op?.body,

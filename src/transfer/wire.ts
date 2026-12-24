@@ -1,3 +1,4 @@
+import { sessionHost } from '../api/origins'
 import { dnsName } from '../api/hostname'
 import { z } from 'zod'
 import { decimal, encoder, ensure, scalar, timestamp, uuid } from '../api/wire'
@@ -78,11 +79,7 @@ export function allowedOrigins(config: string, appHostname: string) {
   const origins = config.split(',').map((input) => input.trim())
   ensure(
     origins.length > 0 &&
-      origins.every(
-        (raw) =>
-          validOrigin(raw) &&
-          new URL(raw).hostname !== appHostname.toLowerCase().replace(/\.$/, ''),
-      ),
+      origins.every((raw) => validOrigin(raw) && !sessionHost(new URL(raw).hostname, appHostname)),
   )
   const approved = new Set(origins)
   return (raw: string) => approved.has(raw)

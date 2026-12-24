@@ -1,3 +1,4 @@
+import { sessionHost } from '../api/origins'
 import { z } from 'zod'
 import tr46 from 'tr46'
 
@@ -159,7 +160,7 @@ export function policy(raw: string, webHostname: string) {
       .filter(Boolean),
   )
   for (const endpoint of approved) {
-    if (!validRelayUrl(endpoint) || new URL(endpoint).hostname === webHostname.toLowerCase()) {
+    if (!validRelayUrl(endpoint) || sessionHost(new URL(endpoint).hostname, webHostname)) {
       throw new ProtocolFault()
     }
   }

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { decodeList, readJSON, LIST_BYTES } from '../api/wire'
-import { ApiProblem, sameOrigin } from '../api/client'
+import { ApiProblem } from '../api/client'
+import { fetchApi } from '../api/transport'
 import {
   type Create,
   type Issued,
@@ -51,12 +52,11 @@ export class Gateway implements Authority {
     const timeout = AbortSignal.timeout(12_000)
     const signal = stop ? AbortSignal.any([timeout, stop]) : timeout
     try {
-      const response = await fetch('/api/v1/sessions' + path, {
+      const response = await fetchApi('sessions' + path, {
         method,
         body,
         headers,
         signal,
-        ...sameOrigin,
       })
       if (!response.ok) {
         let code = 'unavailable'

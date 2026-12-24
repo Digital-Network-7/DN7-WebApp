@@ -1,3 +1,4 @@
+import { apiOrigin } from './src/api/origins.ts'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vitest/config'
 import type { Connect } from 'vite'
@@ -36,6 +37,14 @@ export default defineConfig({
   plugins: [
     react(),
     {
+      name: 'dn7-api-origin',
+      configResolved(config) {
+        const origin = config.env.VITE_DN7_API_ORIGIN
+        if (origin && origin !== apiOrigin)
+          throw new Error('VITE_DN7_API_ORIGIN must be unset or exactly ' + apiOrigin)
+      },
+    },
+    {
       name: 'dn7-loopback-host',
       configureServer(server) {
         server.middlewares.use(strictHost)
@@ -60,5 +69,11 @@ export default defineConfig({
   },
   server: local,
   preview: local,
-  test: { include: ['src/**/*.test.ts'], environment: 'node' },
+  test: {
+    include: ['src/**/*.test.ts'],
+    environment: 'node',
+    // Keep the local fixtures deterministic when a release shell exports the flag.
+    // The direct-origin suite supplies its own production origin and browser location.
+    env: { VITE_DN7_API_ORIGIN: '' },
+  },
 })

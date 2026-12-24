@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { ApiProblem, sameOrigin } from '../api/client'
+import { ApiProblem } from '../api/client'
+import { fetchApi } from '../api/transport'
 import { decode, decodeList, ensure, LIST_BYTES, ProtocolFault, readJSON } from '../api/wire'
 import {
   type Binding,
@@ -14,7 +15,7 @@ import {
   referenceOf,
 } from './wire'
 
-const base = '/api/v1/agent/'
+const base = 'agent/'
 const routes = {
   'pairing.preview': 'pairing/preview',
   'pairing.confirm': 'pairing/confirm',
@@ -51,8 +52,7 @@ async function request(route: string, body?: string, csrf?: string, stop?: Abort
   }
   const timeout = AbortSignal.timeout(12_000)
   try {
-    const response = await fetch(base + route, {
-      ...sameOrigin,
+    const response = await fetchApi(base + route, {
       method: body ? 'POST' : 'GET',
       headers,
       body,

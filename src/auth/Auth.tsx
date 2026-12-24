@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, ScanFace, Server, SquareTerminal } from 'lucide-react'
 import type { PasswordNotice, Session } from '../api/models'
-import { authenticate } from '../api/client'
+import { authenticate, registrationEnabled } from '../api/client'
 import { describe } from '../api/problems'
 import { Logo, Problem, Busy } from '../ui/common'
 import { LanguageButton, useLocale } from '../ui/locale'
@@ -181,12 +181,21 @@ export function Auth({
               {busy ? <Busy /> : <ArrowRight size={17} />}
             </button>
           </form>
-          <div className="auth-switch">
-            {register ? t('已有账户？', 'Have an account?') : t('还没有账户？', 'New to DN7?')}
-            <button type="button" className="link" disabled={busy} onClick={reset}>
-              {register ? t('直接登录', 'Sign in') : t('创建账户', 'Create account')}
-            </button>
-          </div>
+          {registrationEnabled() ? (
+            <div className="auth-switch">
+              {register ? t('已有账户？', 'Have an account?') : t('还没有账户？', 'New to DN7?')}
+              <button type="button" className="link" disabled={busy} onClick={reset}>
+                {register ? t('直接登录', 'Sign in') : t('创建账户', 'Create account')}
+              </button>
+            </div>
+          ) : (
+            <p className="auth-switch">
+              {t(
+                '暂未开放注册，请使用已有账户登录。',
+                'Registration is closed. Sign in with an existing account.',
+              )}
+            </p>
+          )}
         </section>
       </div>
       <footer>

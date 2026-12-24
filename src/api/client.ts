@@ -1,3 +1,4 @@
+import { fetchApi } from './transport'
 import { z } from 'zod'
 import { historySchema, type WindowSize } from '../account/history'
 import { membershipSchema } from '../account/membership'
@@ -14,17 +15,6 @@ import {
   type NewIdentity,
   type Session,
 } from './models'
-
-// In Firefox, no-referrer can turn the Origin header of a same-origin
-// POST into "null". Keep the origin for Server validation while withholding
-// the document URL. Cross-origin fetches and redirects are never permitted.
-export const sameOrigin = Object.freeze({
-  credentials: 'same-origin',
-  mode: 'same-origin',
-  redirect: 'error',
-  cache: 'no-store',
-  referrerPolicy: 'strict-origin',
-} as const satisfies RequestInit)
 
 export class ApiProblem extends Error {
   constructor(
@@ -64,10 +54,9 @@ export async function request<T>(
   if (mutation?.version !== undefined) headers.set('If-Match', '"' + mutation.version + '"')
   const timeout = AbortSignal.timeout(15_000)
   try {
-    const response = await fetch('/api/v1/' + path, {
+    const response = await fetchApi(path, {
       method: mutation?.method ?? 'GET',
       headers,
-      ...sameOrigin,
       body: mutation?.data === undefined ? undefined : JSON.stringify(mutation.data),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     })
@@ -149,8 +138,13 @@ async function list<T extends { id: string }>(
 
 export const me = (signal?: AbortSignal) => request('auth/me', sessionSchema, undefined, signal)
 
-export const authenticate = (action: 'login' | 'register', email: string, password: string) =>
-  request('auth/' + action, sessionSchema, { method: 'POST', data: { email, password } })
+export const registrationEnabled = () => !import.meta.env.VITE_DN7_API_ORIGIN
+
+export async function authenticate(action: 'login' | 'register', email: string, password: string) {
+  if (action === 'register' && !registrationEnabled())
+    throw new ApiProblem('registration_closed', 403)
+  return request('auth/' + action, sessionSchema, { method: 'POST', data: { email, password } })
+}
 
 export const logout = (session: Session) =>
   request('auth/logout', z.undefined(), { method: 'POST', csrf: session.csrf_token })

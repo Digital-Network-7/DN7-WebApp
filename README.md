@@ -60,7 +60,7 @@ When an operator requires your approval, select the linked device and open **Rev
 
 A decision applies to that configuration only. **Trust configuration** refreshes the device and checks terminal and file permissions separately. Start **Connect** or **SFTP** yourself. **Revoke trust** invalidates the device’s terminal sessions and file tasks. An upload may already have committed. Check the remote file before retrying if its outcome is uncertain.
 
-The [client](src/hostkeys/api.ts) reads `GET /api/v1/host-keys/{device_id}` for the selected SSH device. For a device with no review observed in the current session, a strictly identified `404 not_found` permits the existing operator-managed flow to continue through its own authorization checks. A missing previously observed review, malformed response or obsolete version blocks new launches. A decision sends the reviewed target using a same-origin `PUT`, CSRF and the strong `If-Match` version. If the response is lost or another update wins, use **Refresh device** to review the state. DN7 never resubmits the decision automatically.
+The [client](src/hostkeys/api.ts) reads `GET /api/v1/host-keys/{device_id}` for the selected SSH device. For a device with no review observed in the current session, a strictly identified `404 not_found` permits the existing operator-managed flow to continue through its own authorization checks. A missing previously observed review, malformed response or obsolete version blocks new launches. A decision sends the reviewed target using `PUT`, CSRF and the strong `If-Match` version. If the response is lost or another update wins, use **Refresh device** to review the state. DN7 never resubmits the decision automatically.
 
 The [browser suite](tests/hostkeys.files.spec.ts) uses isolated in-memory responses for these checks. Run it with `npm run e2e:files` in the verification section.
 
@@ -107,9 +107,19 @@ An online Agent has registered with Server. **Standby confirmed** additionally r
 
 ## Session and data handling
 
-The app uses a same-origin HTTP-only session cookie and keeps the CSRF token in memory. Local storage holds only the language preference. A sign-out notifies other open tabs without transmitting credentials. Lists use cursor pagination. Updates and deletes carry the current version in `If-Match`. On conflict, the editor preserves the draft until the user explicitly refreshes or dismisses it. Failed writes are never automatically retried.
+The app uses an HTTP-only session cookie scoped to the API host and keeps the CSRF token in memory. Local storage holds only the language preference. A sign-out notifies other open tabs without transmitting credentials. Lists use cursor pagination. Updates and deletes carry the current version in `If-Match`. On conflict, the editor preserves the draft until the user explicitly refreshes or dismisses it. Failed writes are never automatically retried.
 
-The production bundle in `dist/` expects same-origin `/api/v1/` routes over HTTPS. Development and preview servers are local tools. They do not replace a production gateway or enforce server-side permissions.
+## Production build for v0.5
+
+Local development and preview use same-origin `/api/v1/` by default. To publish `dist/` at `https://app.dn7.cn`, build with the following command.
+
+```sh
+VITE_DN7_API_ORIGIN=https://api.dn7.cn npm run build
+```
+
+Only pages at `https://app.dn7.cn` can use this build to send credentialed API requests directly to `https://api.dn7.cn/api/v1/`. Redirects are blocked. Other nonempty API origins fail the build. Production sign-in requires an existing account. Disable public registration on the server as well. Builds without this setting refuse API requests on the production app origin.
+
+Use a `Secure`, `HttpOnly` cookie with no `Domain` attribute. The API must allow credentials only for the exact app origin, handle CORS preflights for `GET`, `POST`, `PUT` and `DELETE`, permit `Accept`, `Content-Type`, `X-CSRF-Token`, `If-Match`, `Idempotency-Key` and `X-Ticket-Generation`, and expose `ETag`. If deploying CSP, include the API origin and enabled relay endpoints in `connect-src`. Relay traffic uses separate allowlists and tickets. Keep relay hostnames distinct from both the API and the web app.
 
 ## Verification
 
