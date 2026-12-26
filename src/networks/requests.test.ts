@@ -178,3 +178,26 @@ it('permits withdrawal while frozen, refuses stale decisions and never retries a
   })
   expect(lost).toHaveBeenCalledTimes(1)
 })
+
+it('checks live controls across directory pages without loading the offline tail', async () => {
+  const offline = Array.from({ length: 128 }, (_, i) => ({
+    device_id: id(i + 1),
+    agent_id: id(i + 500),
+    device_name: 'Offline',
+    online: false,
+  }))
+  const online = { device_id: id(155), agent_id: id(800), device_name: 'Active' }
+  const client = responses(
+    { enabled: true, items: offline, next_cursor: id(128) },
+    { enabled: true, items: [{ ...online, online: true }] },
+    { items: [{ device_id: online.device_id, agent_id: online.agent_id, ready: true }] },
+    session,
+  )
+  await expect(available(session, current, signal())).resolves.toEqual([online])
+  expect(client.mock.calls.map(([path]) => path)).toEqual([
+    '/api/v1/agent/devices',
+    '/api/v1/agent/devices?online=1',
+    '/api/v1/agent/routes?online=1',
+    '/api/v1/auth/me',
+  ])
+})

@@ -212,3 +212,55 @@ it.each(['receive_bps', 'send_bps'])('keeps a valid Agent snapshot without %s', 
   source.network[missing] = null
   expect(() => decode(JSON.stringify(source), metrics)).toThrow(ProtocolFault)
 })
+
+describe('bounded Agent directory', () => {
+  const id = (value: number) => '00000000-0000-4000-8000-' + String(value).padStart(12, '0')
+  const signal = new AbortController().signal
+  const items = Array.from({ length: 128 }, (_, i) => ({
+    ...current,
+    device_id: id(i + 1),
+    agent_id: id(i + 200),
+    device_name: 'Edge',
+    online: false,
+  }))
+  const page = { enabled: true, items, next_cursor: id(128) }
+  it('validates optional continuations and never follows a forged cursor', async () => {
+    http.mockResolvedValueOnce(Response.json(page))
+    await expect(readAgents(signal)).resolves.toEqual(page)
+    for (const change of [
+      { next_cursor: id(127) },
+      { next_cursor: null },
+      { items: items.slice(1) },
+      { items: [...items.slice(1), items[0]] },
+      { items: [...items, available] },
+    ]) {
+      http.mockResolvedValueOnce(Response.json({ ...page, ...change }))
+      await expect(readAgents(signal)).rejects.toThrow(ProtocolFault)
+    }
+    const data = { enabled: true, items: [items[0]] }
+    http.mockResolvedValueOnce(Response.json(data))
+    await expect(readAgents(signal, { after: id(1) })).rejects.toThrow(ProtocolFault)
+    http.mockResolvedValueOnce(Response.json(data))
+    await expect(readAgents(signal, { from: id(1) })).resolves.toEqual(data)
+    expect(String(http.mock.calls.at(-1)?.[0])).toContain('agent/devices?from=' + id(1))
+    http.mockClear()
+    await expect(readAgents(signal, { after: '../devices' })).rejects.toThrow(ProtocolFault)
+    expect(http).not.toHaveBeenCalled()
+  })
+  it('bounds the independent standby view and disallows offline rows on an online query', async () => {
+    const routes = {
+      items: items.map((row) => ({ ...referenceOf(row), ready: false })),
+      next_cursor: id(128),
+    }
+    http.mockResolvedValueOnce(Response.json(routes))
+    await expect(readStandby(signal)).resolves.toEqual(routes)
+    http.mockResolvedValueOnce(Response.json(routes))
+    await expect(readStandby(signal, { after: id(128) })).resolves.toBeUndefined()
+    expect(String(http.mock.calls.at(-1)?.[0])).toContain('agent/routes?after=' + id(128))
+    http.mockResolvedValueOnce(Response.json({ enabled: true, items: [items[0]] }))
+    await expect(readAgents(signal, 'online')).rejects.toThrow(ProtocolFault)
+    expect(String(http.mock.calls.at(-1)?.[0])).toContain('agent/devices?online=1')
+    http.mockResolvedValueOnce(Response.json(routes))
+    await expect(readStandby(signal, 'online')).resolves.toBeUndefined()
+  })
+})

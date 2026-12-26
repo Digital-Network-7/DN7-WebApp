@@ -442,3 +442,47 @@ test('English offline history labels do not imply successful recovery', async ({
   await click(page, 'Stop recording')
   await expect(button(page, 'Confirm stop')).toBeDisabled()
 })
+
+test('directory paging keeps standby on the same page and installation without loading every page', async ({
+  page,
+}) => {
+  await fixture(page)
+  const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
+  const first = Array.from({ length: 128 }, (_, index) => ({
+    device_id: id(index + 1),
+    agent_id: id(index + 200),
+    device_name: 'Offline rack ' + (index + 1),
+    online: false,
+  }))
+  const last = { ...old, device_id: id(129) }
+  const paths: string[] = []
+  await page.route(/\/api\/v1\/agent\/(devices|routes)(\?.*)?$/, (route) => {
+    const endpoint = new URL(route.request().url())
+    const path = endpoint.pathname.split('/').at(-1)! + endpoint.search
+    paths.push(path)
+    if (path === 'devices')
+      return route.fulfill({ json: { enabled: true, items: first, next_cursor: id(128) } })
+    if (path === 'devices?after=' + id(128))
+      return route.fulfill({ json: { enabled: true, items: [last] } })
+    if (path === 'routes?after=' + id(128))
+      return route.fulfill({ json: { items: [{ ...referenceOf(last), ready: true }] } })
+    return route.abort()
+  })
+  await click(page, '刷新列表')
+  await expect(button(page, '下一批')).toBeEnabled()
+  expect(paths).toEqual(['devices'])
+  await expect(page.getByText('Offline rack 128', { exact: true })).toHaveCount(1)
+  await click(page, '下一批')
+  await expect(page.getByRole('main').getByText('待命已确认')).toBeVisible()
+  expect(paths.slice(-2)).toEqual(['devices?after=' + id(128), 'routes?after=' + id(128)])
+  await expect(page.getByText('Offline rack 128', { exact: true })).toHaveCount(0)
+  await expect(button(page, '下一批')).toBeDisabled()
+  await click(page, '刷新列表')
+  await expect(button(page, '返回首批')).toBeEnabled()
+  expect(paths.slice(-2)).toEqual(['devices?after=' + id(128), 'routes?after=' + id(128)])
+  await accessible(page)
+  await click(page, '返回首批')
+  await expect(button(page, '下一批')).toBeEnabled()
+  expect(paths.at(-1)).toBe('devices')
+  await expect(page.getByRole('main').getByText('待命已确认')).toHaveCount(0)
+})

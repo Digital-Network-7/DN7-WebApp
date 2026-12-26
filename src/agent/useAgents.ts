@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiProblem, verifySession } from '../api/client'
 import type { Session } from '../api/models'
-import { readAgents, readStandby } from './client'
+import { readAgents, readStandby, type Position } from './client'
 import type { Inventory, StandbyList } from './wire'
 
 const disabled: Inventory = { enabled: false, items: [] }
@@ -14,9 +14,11 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
   const [busy, setBusy] = useState(false)
   const [retryAt, setRetryAt] = useState(0)
   const active = useRef<AbortController | null>(null)
+  const loaded = useRef<Position | null>(null)
+  const [position, setPosition] = useState<Position | null>(null)
   const next = useRef<number | undefined>(undefined)
   const request = useCallback(
-    async function load() {
+    async function load(page = loaded.current) {
       window.clearTimeout(next.current)
       active.current?.abort()
       const pending = new AbortController()
@@ -25,16 +27,18 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
       setStandby(undefined)
       let poll = true
       try {
-        const data = await readAgents(pending.signal)
+        const data = await readAgents(pending.signal, page ?? undefined)
         if (pending.signal.aborted) return
         const report =
           data.enabled && data.items.some((item) => item.online)
-            ? await readStandby(pending.signal)
+            ? await readStandby(pending.signal, page ?? undefined)
             : undefined
         if (pending.signal.aborted) return
         // Both lists are scoped to a cookie that can change in another tab.
         if (data.enabled || data.items.length) await verifySession(session, pending.signal)
         if (pending.signal.aborted) return
+        loaded.current = page
+        setPosition(page)
         setStandby(report)
         poll = data.enabled || data.items.length > 0
         setSnapshot(data)
@@ -47,6 +51,8 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
         } else if (e instanceof ApiProblem && e.code === 'not_found' && e.status === 404) {
           // Earlier Servers do not expose the optional Agent control module.
           poll = false
+          loaded.current = null
+          setPosition(null)
           setSnapshot(disabled)
           setStale(false)
         } else {
@@ -80,5 +86,18 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
       active.current?.abort()
     }
   }, [session, request])
-  return { snapshot, standby, stale, busy, refresh: request, retryAt, setRetryAt }
+  const cursor = snapshot.next_cursor
+  const pager =
+    position || cursor
+      ? {
+          busy,
+          first: position ? () => void request(null) : undefined,
+          next: cursor ? () => void request({ after: cursor }) : undefined,
+        }
+      : undefined
+  function refresh(focus?: string) {
+    if (focus && (pager || snapshot.items.length === 128)) return request({ from: focus })
+    return request()
+  }
+  return { snapshot, standby, stale, busy, pager, refresh, retryAt, setRetryAt }
 }

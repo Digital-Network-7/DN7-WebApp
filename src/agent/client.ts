@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { ApiProblem } from '../api/client'
 import { fetchApi } from '../api/transport'
-import { decode, decodeList, ensure, LIST_BYTES, ProtocolFault, readJSON } from '../api/wire'
+import { decode, decodeList, ensure, LIST_BYTES, ProtocolFault, readJSON, uuid } from '../api/wire'
 import {
   type Binding,
   type Inventory,
@@ -67,20 +67,60 @@ async function request(route: string, body?: string, csrf?: string, stop?: Abort
   }
 }
 
-export async function readAgents(signal: AbortSignal): Promise<Inventory> {
-  const { response, content } = await request('devices', undefined, undefined, signal)
+export type Position = { after: string } | { from: string }
+type Selector = Position | 'online'
+
+function suffix(selector?: Selector) {
+  if (!selector) return ''
+  if (selector === 'online') return '?online=1'
+  const id = 'after' in selector ? selector.after : selector.from
+  ensure(uuid.safeParse(id).success)
+  return ('after' in selector ? '?after=' : '?from=') + id
+}
+
+function checkPage<T extends { items: Binding[]; next_cursor?: string }>(
+  data: T,
+  selector?: Selector,
+) {
+  if (selector === 'online') ensure(!data.next_cursor)
+  if (selector) {
+    let previous = ''
+    for (const { device_id: id } of data.items) {
+      ensure(id > previous)
+      if (selector !== 'online')
+        ensure('after' in selector ? id > selector.after : id >= selector.from)
+      previous = id
+    }
+  }
+  return data
+}
+
+export async function readAgents(signal: AbortSignal, selector?: Selector): Promise<Inventory> {
+  const { response, content } = await request(
+    'devices' + suffix(selector),
+    undefined,
+    undefined,
+    signal,
+  )
   if (!response.ok) reject(response, content)
   ensure(response.status === 200)
-  return decodeList(content, devices)
+  const data = checkPage(decodeList(content, devices), selector)
+  if (selector === 'online') ensure(data.items.every((item) => item.online))
+  return data
 }
 
 // Standby is optional. Never let its absence or failure hide a revocable binding.
-export async function readStandby(signal: AbortSignal) {
+export async function readStandby(signal: AbortSignal, selector?: Selector) {
   try {
     const stop = AbortSignal.any([signal, AbortSignal.timeout(4000)])
-    const { response, content } = await request('routes', undefined, undefined, stop)
+    const { response, content } = await request(
+      'routes' + suffix(selector),
+      undefined,
+      undefined,
+      stop,
+    )
     if (response.status !== 200) return undefined
-    return decodeList(content, standbyList)
+    return checkPage(decodeList(content, standbyList), selector)
   } catch (error) {
     if (error instanceof ApiProblem && error.isExpired) throw error
     return undefined

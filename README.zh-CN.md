@@ -131,6 +131,8 @@ DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:enrollment
 
 ## 配对 Agent
 
+账号累计绑定的 Agent 数量不限，每批最多读取 128 台。使用**下一批**或**返回首批**切换。搜索覆盖当前批次的 Agent 和 SSH 主机。申请加入私网时会单独检查其他批次的在线待命设备。
+
 在设备上准备好 [DN7 Agent](https://github.com/Digital-Network-7/DN7-Agent/blob/main/tools/local/README.zh-CN.md)，并在 Server 启用配对。选择 **添加设备 → Agent 设备**，在目标设备上启动配对，再将设备显示的八位数字输入网页。逐一核对两端的完整配对 ID 和设备名称，确认一致后再勾选并提交。确认请求使用独立、限时的一次性凭据，关闭弹窗即丢弃。
 
 SSH 主机和 Agent 设备共用设备树。页面可见时，工作台每隔约 30 秒刷新一次 Agent 状态。设备上报 Linux 指标后会显示 CPU、内存、根文件系统用量和网络速率。未收到的数据留空，刷新失败后暂停显示在线状态和资源指标。SSH 访问需要独立授权。

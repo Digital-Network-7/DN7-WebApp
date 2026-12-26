@@ -122,8 +122,21 @@ const device = z
     metrics: metrics.optional(),
   })
   .refine((item) => item.online || !item.metrics)
+function completePage({ items, next_cursor }: { items: Binding[]; next_cursor?: string }) {
+  return (
+    next_cursor === undefined ||
+    (items.length === 128 &&
+      items.at(-1)?.device_id === next_cursor &&
+      items.every((item, i) => i === 0 || item.device_id > items[i - 1]!.device_id))
+  )
+}
 export const devices = z
-  .strictObject({ enabled: z.boolean(), items: z.array(device).max(128) })
+  .strictObject({
+    enabled: z.boolean(),
+    items: z.array(device).max(128),
+    next_cursor: uuid.optional(),
+  })
+  .refine(completePage)
   .refine(({ enabled, items }) => {
     return (
       (enabled || items.every((item) => !item.online)) &&
@@ -134,7 +147,9 @@ export const devices = z
 export const standbyList = z
   .strictObject({
     items: z.array(z.strictObject({ ...reference, ready: z.boolean() })).max(128),
+    next_cursor: uuid.optional(),
   })
+  .refine(completePage)
   .refine(
     ({ items }) =>
       new Set(items.map((row) => row.device_id)).size === items.length &&

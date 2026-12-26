@@ -73,9 +73,15 @@ export async function review(
 export async function available(session: Session, current: Review, signal: AbortSignal) {
   if (!registrationEnabled() || current.network.state !== 'eligible')
     throw new ApiProblem('operation_conflict', 409)
-  const devices = await readAgents(signal)
+  const first = await readAgents(signal)
+  // The live view is bounded by the listener. Never walk the offline
+  // directory to find a candidate on a later page.
+  const filter = first.next_cursor ? 'online' : undefined
+  const devices = filter ? await readAgents(signal, filter) : first
   const standby =
-    devices.enabled && devices.items.some((d) => d.online) ? await readStandby(signal) : undefined
+    devices.enabled && devices.items.some((d) => d.online)
+      ? await readStandby(signal, filter)
+      : undefined
   await verifySession(session, signal)
   signal.throwIfAborted()
   return devices.items

@@ -69,6 +69,7 @@ function Browser({
   category,
   records,
   agents,
+  agentPager,
   agentId,
   selectAgent,
   stale,
@@ -82,6 +83,7 @@ function Browser({
   category: Category
   records: Catalog
   agents: AgentDevice[]
+  agentPager: ReturnType<typeof useAgents>['pager']
   agentId?: string
   selectAgent: (id: string) => void
   stale: boolean
@@ -146,6 +148,25 @@ function Browser({
         />
         {!query && <kbd>⌘ K</kbd>}
       </div>
+      {isDevice && agentPager && (
+        <nav className="agent-pager" aria-label={t('Agent 设备分页', 'Agent pages')}>
+          <span>{t('Agent 仅搜索当前批次', 'Agent search covers this page')}</span>
+          <button
+            className="link"
+            disabled={!agentPager.first || agentPager.busy}
+            onClick={agentPager.first}
+          >
+            {t('返回首批', 'First page')}
+          </button>
+          <button
+            className="link"
+            disabled={!agentPager.next || agentPager.busy}
+            onClick={agentPager.next}
+          >
+            {t('下一批', 'Next page')}
+          </button>
+        </nav>
+      )}
       <div className="browser-list">
         {!disabled && !count && (
           <p className="list-message">
@@ -410,7 +431,7 @@ export function Workspace({ session, signOut }: Props) {
   function agentComplete(binding?: Binding) {
     setAgentModal(null)
     if (binding) selectAgent(binding.device_id)
-    void agents.refresh()
+    void agents.refresh(binding?.device_id)
   }
   function navigate(record: Selection) {
     tabs.focus(null)
@@ -501,6 +522,7 @@ export function Workspace({ session, signOut }: Props) {
           category={category}
           records={records}
           agents={agents.snapshot.items}
+          agentPager={agents.pager}
           agentId={agent?.device_id}
           selectAgent={selectAgent}
           stale={agents.stale}

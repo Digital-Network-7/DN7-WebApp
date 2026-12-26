@@ -134,3 +134,17 @@ it.each(['api.dn7.cn', 'api.dn7.cn:8443', 'app.dn7.cn'])(
     expect(() => allowedOrigins('https://' + host, 'app.dn7.cn')).toThrow(ProtocolFault)
   },
 )
+
+it('allows the exact directory selectors on GET only', async () => {
+  for (const [path, method] of [
+    ['agent/devices?from=bad', 'GET'],
+    ['agent/devices?after=devices', 'GET'],
+    ['agent/devices?online=1', 'POST'],
+    ['agent/routes?online=0', 'GET'],
+    ['devices?online=1', 'GET'],
+    ['agent/routes?online=1&after=test', 'GET'],
+    ['agent/devices?from=00000000-0000-4000-8000-000000000123', 'PUT'],
+  ])
+    await expect(fetchApi(path!, { method })).rejects.toThrow(ProtocolFault)
+  expect(http).not.toHaveBeenCalled()
+})
