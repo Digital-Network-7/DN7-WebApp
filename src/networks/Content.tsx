@@ -180,10 +180,14 @@ function Rows({
                   {t('保存后立即变更', 'Changes immediately on save')}
                 </small>
               )}
-              {data.ends_at && current === 'eligible' && (
+              {data.ends_at && (current === 'eligible' || future !== current) && (
                 <small>
                   {t('到期后', 'At expiry')} ·{' '}
-                  {future === 'eligible' ? t('继续保留', 'Keep') : state(future, t)}
+                  {future !== 'eligible'
+                    ? state(future, t)
+                    : current === 'eligible'
+                      ? t('继续保留', 'Keep')
+                      : t('解除冻结', 'Unfreeze')}
                 </small>
               )}
             </div>
@@ -277,8 +281,8 @@ export function Content({
           {data.notice_days && (
             <span>
               {t(
-                '请核对下方冻结清单，必要时调整保留顺序。',
-                'Check the freeze forecast and adjust retention order if needed.',
+                '请核对到期后的状态变化，必要时调整保留顺序。',
+                'Review changes at expiry and adjust the retention order if needed.',
               )}
             </span>
           )}

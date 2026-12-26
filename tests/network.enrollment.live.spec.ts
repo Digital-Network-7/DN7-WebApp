@@ -172,3 +172,36 @@ test('a stale edit is refused after a concurrent change, with no automatic write
   await expect(page.locator('.net-name')).toContainText('concurrent')
   await expect(page.getByText('draft')).toHaveCount(0)
 })
+
+test('Ultra to Pro to Free shows all newly frozen and restored networks before expiry', async ({
+  page,
+}) => {
+  const email = await start(page)
+  lab.term(email, 'ultra', 80000)
+  await button(page, '刷新私网').click()
+  await expect(page.locator('.net-count')).toContainText('0 / 5')
+  const rows = page.locator('.net-list li')
+  for (const [name, foreign] of [
+    ['首尔', true],
+    ['东京', true],
+    ['北京', false],
+  ] as const) {
+    await add(page, name, foreign)
+    await expect(button(page, '删除 ' + name)).toBeVisible()
+  }
+  lab.term(email, 'pro', 78000)
+  await button(page, '刷新私网').click()
+  await expect(page.locator('.net-count')).toContainText('2 / 2')
+  for (const name of ['首尔', '东京'])
+    await expect(rows.filter({ hasText: name })).toContainText('到期后 · 分区冻结')
+  const retained = rows.filter({ hasText: '北京' })
+  await expect(retained).toContainText('超额冻结')
+  await expect(retained).toContainText('到期后 · 解除冻结')
+  await page.setViewportSize({ width: 320, height: 720 })
+  await fits(page, 'recovery')
+  lab.term(email, 'pro', -1)
+  await button(page, '刷新私网').click()
+  await expect(page.locator('.net-count')).toContainText('1 / 1')
+  await expect(retained).toContainText('已保留')
+  await expect(retained).not.toContainText('到期后')
+})
