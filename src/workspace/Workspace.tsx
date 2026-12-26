@@ -4,6 +4,7 @@ import { useHostKey } from '../hostkeys/useHostKey'
 import type { Destination } from '../snippets/model'
 import { usePlan } from '../account/usePlan'
 import { Account } from '../account/Account'
+import { MiniLink } from '../account/MiniLinkDialog'
 import { Username } from '../account/Username'
 import { dn7Account, readName, type Profile } from '../account/names'
 import { ApiProblem, registrationEnabled } from '../api/client'
@@ -281,6 +282,7 @@ export function Workspace({ session, signOut }: Props) {
   const { t } = useLocale()
   const { snapshot, refreshing, error, refresh, commit } = useCatalog(session, signOut)
   const agents = useAgents(session, signOut)
+  const [miniOpen, setMiniOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [networksOpen, setNetworksOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState<'rail' | 'account'>()
@@ -727,8 +729,27 @@ export function Workspace({ session, signOut }: Props) {
           }}
         />
       )}
+      {miniOpen && (
+        <MiniLink
+          key={email}
+          session={accountSession}
+          signOut={signOut}
+          dismiss={() => {
+            setMiniOpen(false)
+            setAccountOpen(true)
+          }}
+        />
+      )}
       {accountOpen && (
         <Account
+          linkMini={
+            canRename
+              ? () => {
+                  setAccountOpen(false)
+                  setMiniOpen(true)
+                }
+              : undefined
+          }
           session={accountSession}
           openInbox={
             canRename

@@ -3,7 +3,8 @@ import { ShieldCheck, KeyRound, Fingerprint } from 'lucide-react'
 import { Busy } from '../ui/common'
 import { useLocale } from '../ui/locale'
 import type { Protection as Status, Setup, Recovery } from './schema'
-import { elapsed, stamp, type Run } from './task'
+import { elapsed, stamp } from '../api/clock'
+import { type Run } from './task'
 
 export function Proof({ password = true, code = true }: { password?: boolean; code?: boolean }) {
   const { t } = useLocale()

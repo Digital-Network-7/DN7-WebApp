@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AtSign,
+  Smartphone,
   ChevronRight,
   LockKeyhole,
   Mail,
@@ -140,6 +141,7 @@ interface Props {
   session: Session
   inUse: boolean
   manageName?: () => void
+  linkMini?: () => void
   openInbox?: () => void
   dismiss: () => void
   verified: (data: Membership) => void
@@ -152,6 +154,7 @@ export function Account({
   verified,
   signOut,
   manageName,
+  linkMini,
   openInbox,
 }: Props) {
   const { t } = useLocale()
@@ -281,6 +284,18 @@ export function Account({
             >
               <AtSign size={14} />
               {t('管理用户名', 'Manage username')}
+              <ChevronRight size={14} />
+            </button>
+          )}
+          {linkMini && (
+            <button
+              type="button"
+              className="account-security link"
+              disabled={busy}
+              onClick={linkMini}
+            >
+              <Smartphone size={14} />
+              {t('小程序绑定', 'MiniApp connection')}
               <ChevronRight size={14} />
             </button>
           )}

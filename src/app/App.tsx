@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiProblem, me } from '../api/client'
 import { describe } from '../api/problems'
-import type { PasswordNotice, Session } from '../api/models'
+import type { SignOutNotice, Session } from '../api/models'
 import { Auth } from '../auth/Auth'
 import { Logo, Busy, Problem } from '../ui/common'
 import { useLocale } from '../ui/locale'
@@ -10,7 +10,7 @@ import { Workspace } from '../workspace/Workspace'
 type View =
   | { kind: 'loading' }
   | { kind: 'failed'; error: unknown }
-  | { kind: 'signed-out'; expired: boolean; passwordNotice?: PasswordNotice }
+  | { kind: 'signed-out'; expired: boolean; signOutNotice?: SignOutNotice }
   | { kind: 'workspace'; session: Session }
 
 export function App() {
@@ -61,8 +61,8 @@ export function App() {
     channel.current?.postMessage('changed')
   }, [])
   const signOut = useCallback(
-    (expired: boolean, passwordNotice?: PasswordNotice) =>
-      change({ kind: 'signed-out', expired, passwordNotice }),
+    (expired: boolean, signOutNotice?: SignOutNotice) =>
+      change({ kind: 'signed-out', expired, signOutNotice }),
     [change],
   )
 
@@ -71,7 +71,7 @@ export function App() {
       <Auth
         onSession={(session) => change({ kind: 'workspace', session })}
         expired={view.expired}
-        passwordNotice={view.passwordNotice}
+        signOutNotice={view.signOutNotice}
       />
     )
   if (view.kind === 'workspace')

@@ -90,11 +90,3 @@ export function useMailTask(session: Session, signOut: SignOut, lock: () => void
   )
   return { busy, error, cancel, run }
 }
-
-export function stamp() {
-  return { mono: performance.now(), wall: Date.now() }
-}
-export function elapsed(start: ReturnType<typeof stamp>) {
-  const delta = Date.now() - start.wall
-  return delta < 0 ? Infinity : Math.max(delta, performance.now() - start.mono)
-}

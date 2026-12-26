@@ -33,6 +33,7 @@ export async function verifiedServer() {
     }
   }
   const codes = new Map<string, string>()
+  const links = new Map<string, string>()
   const subjects = new Map<string, string>()
   const provider = createServer({ allowHalfOpen: true }, (client) => {
     let body = ''
@@ -47,11 +48,12 @@ export async function verifiedServer() {
       try {
         const request = JSON.parse(body)
         if (
-          request.operation === 'send_code' &&
+          (request.operation === 'send_code' || request.operation === 'send_link_code') &&
           request.to.endsWith('@example.invalid') &&
           /^\d{6}$/.test(request.code)
         ) {
-          codes.set(request.to, request.code)
+          const box = request.operation === 'send_code' ? codes : links
+          box.set(request.to, request.code)
           client.end('OK')
         } else if (request.operation === 'verify_mini' && subjects.has(request.platform_code)) {
           const subject = subjects.get(request.platform_code)
@@ -93,6 +95,7 @@ export async function verifiedServer() {
     clearTimeout(forced)
     await new Promise<void>((done) => provider.close(() => done()))
     codes.clear()
+    links.clear()
     subjects.clear()
     rmSync(root, { recursive: true, force: true })
   }
@@ -144,6 +147,12 @@ export async function verifiedServer() {
       })
       if (result.status !== 'stored') throw Error('Unable to deliver inbox fixture')
       return delivery_id
+    },
+    linkCode(email: string) {
+      const value = links.get(email)
+      if (!value) throw Error('No binding message received')
+      links.delete(email)
+      return value
     },
     code(email: string) {
       const code = codes.get(email)

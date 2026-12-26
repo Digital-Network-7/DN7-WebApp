@@ -1,0 +1,40 @@
+dialog.mini-link-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.mini-link-dialog .name-body {
+  overflow: auto;
+  min-height: 0;
+  gap: 14px;
+}
+.mini-code {
+  align-items: center;
+  text-align: center;
+}
+.mini-entry {
+  font: 600 clamp(21px, 7vw, 26px) var(--mono);
+  letter-spacing: 0.13em;
+  color: var(--blue);
+  user-select: all;
+}
+.mini-link-dialog input[name='approval'] {
+  text-transform: uppercase;
+  font-family: var(--mono);
+}
+.mini-link-dialog .mini-ack {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.55;
+  cursor: pointer;
+}
+.mini-link-dialog .mini-ack input {
+  min-width: 0;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex: none;
+}
+.mini-link-dialog .mini-ack input:focus-visible {
+  outline: 2px solid var(--blue);
+}

@@ -7,7 +7,8 @@ import { useLocale } from '../ui/locale'
 import type { Overview, Protection as Status } from './schema'
 import { Protection } from './Protection'
 import { Reader } from './Reader'
-import { elapsed, explain, stamp, useMailTask } from './task'
+import { elapsed, stamp } from '../api/clock'
+import { explain, useMailTask } from './task'
 import './mail.css'
 
 interface Props {

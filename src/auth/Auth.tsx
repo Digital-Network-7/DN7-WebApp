@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, ScanFace, Server, SquareTerminal } from 'lucide-react'
-import type { PasswordNotice, Session } from '../api/models'
+import type { SignOutNotice, Session } from '../api/models'
 import { authenticate, registrationEnabled } from '../api/client'
 import { describe } from '../api/problems'
 import { mode } from '../account/names'
@@ -39,11 +39,11 @@ function BrandArt() {
 export function Auth({
   onSession,
   expired,
-  passwordNotice,
+  signOutNotice,
 }: {
   onSession: (session: Session) => void
   expired: boolean
-  passwordNotice?: PasswordNotice
+  signOutNotice?: SignOutNotice
 }) {
   const { t } = useLocale()
   const [register, setRegister] = useState(false)
@@ -54,7 +54,7 @@ export function Auth({
   const [error, setError] = useState<unknown>(null)
   const [invalidSize, setInvalidSize] = useState(false)
   const [showExpiry, setShowExpiry] = useState(expired)
-  const [notice, setNotice] = useState(passwordNotice)
+  const [notice, setNotice] = useState(signOutNotice)
   const action = register ? t('创建账户', 'Create account') : t('登录', 'Sign in')
   async function reset() {
     if (busy) return
@@ -140,6 +140,22 @@ export function Auth({
                       'Account created. Sign in with the password you just set.',
                     )}
                   </p>
+                )}
+                {notice === 'linked' && (
+                  <p className="hint" role="status">
+                    {t(
+                      '小程序已绑定，所有设备均已退出。请重新登录。',
+                      'MiniApp linked. All sessions ended. Sign in again.',
+                    )}
+                  </p>
+                )}
+                {notice === 'link_unknown' && (
+                  <Problem>
+                    {t(
+                      '无法确认绑定结果。请重新登录核对绑定状态，系统未自动重试。',
+                      'Binding is unconfirmed. Sign in to check your account. No request was repeated.',
+                    )}
+                  </Problem>
                 )}
                 {notice === 'changed' && (
                   <p className="hint" role="status">

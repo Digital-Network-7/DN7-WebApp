@@ -10,6 +10,8 @@ Manage Linux hosts from a browser. The workbench connects to [DN7 Server](https:
 
 In [verified local enrollment](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/enrollment.md), choose only the part before `@dn7.cn`, verify an external email, then set a password. **Account → Manage username** shows the yearly allowance, protected address and exact release warning. People with an assigned MiniApp name can skip the first prompt. Hosted registration remains closed.
 
+In the same private mode, **Account → MiniApp connection** links an existing address. Confirm your password, enter the first code in your own MiniApp, review the full address there and enter its approval code and a fresh authenticator or verified email code in the original browser. Both sides use one window of at most two minutes. A successful link signs out all sessions. Sign in again to the same account. The hosted build has no binding entry.
+
 ## Open the workbench
 
 Use Node.js 24.17 or later in the 24.x series and npm. Start DN7 Server on `127.0.0.1:18700` with the allowed origin `http://localhost:5173`, following its own storage and account instructions. Then run these commands from this repository.
