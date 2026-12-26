@@ -27,5 +27,6 @@ export function rate(value?: string) {
 }
 export function basisPoints(used: bigint, total: string) {
   const size = BigInt(total)
-  return Number((used * 10_000n + size / 2n) / size)
+  // Match the Agent history and alert threshold, including values just below it.
+  return Number((used * 10_000n) / size)
 }

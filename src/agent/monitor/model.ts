@@ -127,7 +127,8 @@ export const reportSchema = z
   })
   .refine((r) => {
     const { observed_at: now, last_heartbeat_at: beat, last_sample_at: sample, history: h } = r
-    const hasSamples = h.points.some((p) => p !== null)
+    const latest =
+      sample === null || sample < h.start ? -1 : Math.floor((sample - h.start) / h.step)
     return (
       (!r.capable || r.online) &&
       (r.policy.enabled || r.alerts.active.length === 0) &&
@@ -135,10 +136,8 @@ export const reportSchema = z
       (beat === null || beat <= now) &&
       (sample === null || (beat !== null && sample <= beat)) &&
       h.start + h.step * h.points.length === now + 1 &&
-      hasSamples === (sample !== null && sample >= h.start) &&
-      (sample === null ||
-        sample < h.start ||
-        h.points[Math.floor((sample - h.start) / h.step)] !== null) &&
+      h.points.every((point, i) => i <= latest || point === null) &&
+      (latest < 0 || h.points[latest] != null) &&
       [...r.alerts.active, ...r.alerts.recent].every(
         (a) =>
           a.started_at <= now &&

@@ -13,3 +13,9 @@ it('distinguishes unavailable network rates, exact zero, IEC bytes and decimal b
   expect(basisPoints(0n, '18446744073709551615')).toBe(0)
   expect(basisPoints(18446744073709551615n, '18446744073709551615')).toBe(10000)
 })
+
+it('matches floored history just below a threshold and near the u64 boundary', () => {
+  expect(basisPoints(899999n, '1000000')).toBe(8999)
+  expect(basisPoints(900000n, '1000000')).toBe(9000)
+  expect(basisPoints(18446744073709551614n, '18446744073709551615')).toBe(9999)
+})

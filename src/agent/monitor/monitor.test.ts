@@ -59,6 +59,9 @@ const corrupt: Record<string, (r: Report) => void> = {
   missing: (r) => {
     r.history.points.pop()
   },
+  sampleBeforeBucket: (r) => {
+    r.last_sample_at = observed - 90
+  },
   future: (r) => {
     r.last_sample_at = observed + 1
   },

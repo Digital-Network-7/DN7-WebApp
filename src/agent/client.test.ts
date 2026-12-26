@@ -204,3 +204,11 @@ describe('Agent standby reports', () => {
     await expect(readStandby(signal)).rejects.toMatchObject({ status: 401 })
   })
 })
+
+it.each(['receive_bps', 'send_bps'])('keeps a valid Agent snapshot without %s', (missing) => {
+  const source = structuredClone(sample('control-request.metrics.json').metrics)
+  delete source.network[missing]
+  expect(decode(JSON.stringify(source), metrics).network).toEqual(source.network)
+  source.network[missing] = null
+  expect(() => decode(JSON.stringify(source), metrics)).toThrow(ProtocolFault)
+})
