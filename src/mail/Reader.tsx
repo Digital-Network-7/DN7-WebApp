@@ -34,6 +34,7 @@ import { Removal } from './Removal'
 import { explain, useMailTask } from './task'
 
 const inbox: Filter = { folder: 'inbox', query: '' }
+const emptySearch = { query: '', since: '', until: '' }
 const marks = {
   inbox: Inbox,
   unread: Mail,
@@ -67,6 +68,10 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
   }
   const [listing, setListing] = useState<Listing>()
   const [history, setHistory] = useState<Filter[]>([inbox])
+  const [{ draft }, setSearch] = useState({ applied: emptySearch, draft: emptySearch })
+  function edit(field: keyof typeof emptySearch, value: string) {
+    setSearch((state) => ({ ...state, draft: { ...state.draft, [field]: value } }))
+  }
   const current = history[history.length - 1]!
   const [screen, setScreen] = useState<Screen>()
   const [dates, setDates] = useState(false)
@@ -74,8 +79,14 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
   const [notice, setNotice] = useState('')
   const { run, cancel, error, busy } = useMailTask(session, signOut, lock)
   const query = useCallback(
-    (stack: Filter[]) => {
+    (stack: Filter[], submitted?: typeof emptySearch) => {
       cancel()
+      // Preserve local calendar strings alongside the applied query. Paging
+      // and refresh discard unsubmitted edits, including collapsed dates.
+      setSearch(({ applied }) => {
+        const fields = submitted ?? applied
+        return { applied: fields, draft: fields }
+      })
       setListing(undefined)
       setHistory(stack)
       setScreen(undefined)
@@ -85,7 +96,7 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
     },
     [cancel, run],
   )
-  useEffect(() => query([inbox]), [query])
+  useEffect(() => query([inbox], emptySearch), [query])
   function select(item: Summary) {
     setNotice('')
     setScreen(undefined)
@@ -162,7 +173,7 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
                 disabled={busy}
                 aria-current={folder === filter ? 'page' : undefined}
                 onClick={() => {
-                  query([{ folder, query: '' }])
+                  query([{ folder, query: '' }], emptySearch)
                   setDates(false)
                 }}
               >
@@ -189,16 +200,16 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
         <section className="mail-list" aria-label={t('邮件列表', 'Messages')}>
           <form
             className="mail-search"
-            key={filter}
             onSubmit={(event) => {
               event.preventDefault()
-              const data = new FormData(event.currentTarget)
-              const range = days(String(data.get('since') ?? ''), String(data.get('until') ?? ''))
+              if (busy) return
+              const range = days(draft.since, draft.until)
               if (!range) {
                 setDateError(true)
                 return
               }
-              query([{ folder: filter, query: String(data.get('query') ?? '').trim(), ...range }])
+              const fields = { ...draft, query: draft.query.trim() }
+              query([{ folder: filter, query: fields.query, ...range }], fields)
             }}
           >
             <div>
@@ -208,7 +219,8 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
                 maxLength={150}
                 aria-label={t('发件人或主题', 'Sender or subject')}
                 placeholder={t('发件人或主题', 'Sender or subject')}
-                defaultValue={current.query}
+                value={draft.query}
+                onChange={(event) => edit('query', event.target.value)}
               />
               <button
                 className="icon"
@@ -236,16 +248,30 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
               aria-expanded={dates}
             >
               {t('按日期筛选', 'Filter by date')}
-              {current.since || current.until ? ' •' : ''}
+              {current.since !== undefined || current.until !== undefined ? ' •' : ''}
             </button>
             <div className="mail-dates" hidden={!dates}>
               <label>
                 {t('从', 'From')}
-                <input name="since" type="date" min="1970-01-01" max="9999-12-31" />
+                <input
+                  name="since"
+                  type="date"
+                  min="1970-01-01"
+                  max="9999-12-31"
+                  value={draft.since}
+                  onChange={(event) => edit('since', event.target.value)}
+                />
               </label>
               <label>
                 {t('至', 'Through')}
-                <input name="until" type="date" min="1970-01-01" max="9999-12-31" />
+                <input
+                  name="until"
+                  type="date"
+                  min="1970-01-01"
+                  max="9999-12-31"
+                  value={draft.until}
+                  onChange={(event) => edit('until', event.target.value)}
+                />
               </label>
               <button className="secondary" type="submit" disabled={busy}>
                 {t('应用', 'Apply')}

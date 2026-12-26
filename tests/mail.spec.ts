@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { button, fixture } from './account-page'
 import { profile } from './account-fixtures'
-import type { Summary } from '../src/mail/schema'
+import type { Filter, Summary } from '../src/mail/schema'
 
 const row: Summary = {
   id: '37bc4913-9448-4601-b555-f8ff3104a0ad',
@@ -79,4 +79,85 @@ test('shows safe names for historical BOM-only or dot labels without changing me
   ])
   await expect(page.locator('.mail-body')).toContainText('（无主题）')
   expect(await page.locator('.mail-body').textContent()).not.toContain('\ufeff')
+})
+test('clears both visible and hidden filters when reselecting or switching mail folders', async ({
+  page,
+}) => {
+  const requests: Filter[] = []
+  await page.route('**/api/v1/mail/search', (route) => {
+    requests.push(route.request().postDataJSON())
+    return route.fulfill({ json: { items: [], next_cursor: null } })
+  })
+  await inbox(page)
+  const term = page.getByLabel('发件人或主题')
+  const since = page.locator('[name=since]')
+  const until = page.locator('[name=until]')
+  for (const folder of ['收件箱', '归档']) {
+    await term.fill('keyword')
+    await button(page, '按日期筛选').click()
+    await since.fill('2026-04-03')
+    await until.fill('2026-04-04')
+    await button(page, '应用').click()
+    await page
+      .locator('.mail-nav')
+      .getByRole('button', { name: new RegExp(folder) })
+      .click()
+    await expect(term).toHaveValue('')
+    await expect(since).toBeHidden()
+    await expect(since).toHaveValue('')
+    await expect(until).toHaveValue('')
+    await term.fill('again')
+    await button(page, '搜索邮件').click()
+    await expect(button(page, '刷新邮件')).toBeEnabled()
+    expect(requests.at(-1)).toEqual({
+      folder: folder === '收件箱' ? 'inbox' : 'archive',
+      query: 'again',
+    })
+  }
+})
+test('restores the applied keyword and local dates on refresh and page navigation', async ({
+  page,
+}) => {
+  const requests: Filter[] = []
+  const rows = Array.from({ length: 25 }, (_, i) => ({
+    ...row,
+    id: '37bc4913-9448-4601-b555-f8ff3104a0' + String(i).padStart(2, '0'),
+  }))
+  await page.route('**/api/v1/mail/search', (route) => {
+    const filter: Filter = route.request().postDataJSON()
+    requests.push(filter)
+    return route.fulfill({
+      json: filter.after
+        ? { items: [], next_cursor: null }
+        : { items: rows, next_cursor: rows.at(-1)!.id },
+    })
+  })
+  await inbox(page)
+  const term = page.getByLabel('发件人或主题')
+  const since = page.locator('[name=since]')
+  const until = page.locator('[name=until]')
+  await term.fill('  Message  ')
+  await button(page, '按日期筛选').click()
+  await since.fill('2029-01-10')
+  await until.fill('2031-01-12')
+  await button(page, '应用').click()
+  await expect(button(page, '下一页')).toBeEnabled()
+  const applied = requests.at(-1)!
+  expect(applied.query).toBe('Message')
+  expect(applied.since).toBeDefined()
+  expect(applied.until).toBeDefined()
+  await expect(term).toHaveValue('Message')
+  for (const action of ['刷新邮件', '下一页', '上一页']) {
+    await term.fill('not applied')
+    await since.fill('2020-01-02')
+    await until.fill('')
+    await button(page, action).click()
+    await expect(button(page, '刷新邮件')).toBeEnabled()
+    expect(requests.at(-1)).toEqual(
+      action === '下一页' ? { ...applied, after: rows.at(-1)!.id } : applied,
+    )
+    await expect(term).toHaveValue('Message')
+    await expect(since).toHaveValue('2029-01-10')
+    await expect(until).toHaveValue('2031-01-12')
+  }
 })
