@@ -95,7 +95,20 @@ export function Reader({ session, signOut, box, lock, onChange, removal }: Props
       setScreen(undefined)
       setDateError(false)
       setNotice('')
-      run((api) => api.search(stack.at(-1)!), setListing)
+      run(
+        async (api) => {
+          const page = await api.search(stack.at(-1)!)
+          if (page.items.length || stack.length === 1) return { page, stack }
+          // A mutation in this tab or elsewhere may have emptied several
+          // pages. Re-read the applied first page once, without walking back.
+          const first = stack[0]!
+          return { page: await api.search(first), stack: [first] }
+        },
+        (result) => {
+          setHistory(result.stack)
+          setListing(result.page)
+        },
+      )
     },
     [cancel, run],
   )

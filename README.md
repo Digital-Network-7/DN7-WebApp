@@ -84,6 +84,7 @@ An unlock applies to the current login for up to ten minutes. **Lock inbox** end
 
 - Search the sender or subject and filter by local calendar day. **All mail**, **Starred** and **Unread** include the inbox and archive. Spam and trash have their own views.
 - Selecting a folder, including the current folder, clears the keyword and both dates. Refreshing or changing pages restores the last applied filters and discards unsubmitted edits.
+- If the current results page becomes empty, the reader returns to the first page with the same filters.
 - Read plain text in blocks. Attachment names, sizes and quarantine state are visible. No remote content loads. Sending, public email receipt and attachment downloads are disabled.
 - Older subjects and quarantined filenames may contain a leading or trailing byte-order mark. The reader hides these marks and uses a placeholder for an empty subject or a filename that becomes empty, a single dot or two dots. Storage checks use the original UTF-8 bytes.
 - Restore from trash to the previous folder. Permanent removal requires a password, an unused authenticator code and a final confirmation. If the response is lost, use **Check result** for that operation. Retained messages still count towards storage.

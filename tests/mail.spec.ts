@@ -234,10 +234,72 @@ test('clears both visible and hidden filters when reselecting or switching mail 
     })
   }
 })
+for (const [folder, label, action] of [
+  ['unread', '未读', '标为已读'],
+  ['starred', '星标', '取消星标'],
+  ['archive', '归档', '移至收件箱'],
+  ['all', '全部邮件', '移入回收站'],
+] as const) {
+  test('recovers a filtered last page after ' + folder + ' changes', async ({ page }) => {
+    const message: Summary = {
+      ...row,
+      folder: folder === 'archive' ? 'archive' : 'inbox',
+      read: false,
+      starred: true,
+    }
+    const first = Array.from({ length: 25 }, (_, i) => ({
+      ...message,
+      id: '80000000-e452-4572-b012-' + String(i).padStart(12, '0'),
+    }))
+    const cursor = first.at(-1)!.id
+    let writes = 0
+    const requests: Filter[] = []
+    await page.route('**/api/v1/mail/search', (route) => {
+      const filter: Filter = route.request().postDataJSON()
+      requests.push(filter)
+      return route.fulfill({
+        json:
+          filter.folder !== folder || (filter.after && writes)
+            ? { items: [], next_cursor: null }
+            : filter.after
+              ? { items: [message], next_cursor: null }
+              : { items: first, next_cursor: writes ? null : cursor },
+      })
+    })
+    await page.route('**/api/v1/mail/messages/' + row.id, (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: { message, text: 'text', parts: 1, attachments: [] } })
+      writes++
+      const change = route.request().postDataJSON()
+      const updated = { ...message, revision: message.revision + 1 }
+      if (change.action === 'read') updated.read = true
+      else if (change.action === 'star') updated.starred = false
+      else updated.folder = change.action
+      return route.fulfill({ json: updated })
+    })
+    await inbox(page)
+    await button(page, label).click()
+    await page.getByLabel('发件人或主题').fill('Message')
+    await button(page, '搜索邮件').click()
+    await button(page, '下一页').click()
+    await page.locator('.mail-rows button').first().click()
+    await button(page, action).click()
+    await expect(page.locator('.mail-rows button')).toHaveCount(25)
+    await expect(button(page, '上一页')).toBeDisabled()
+    await expect(button(page, '下一页')).toBeDisabled()
+    await expect(page.getByLabel('发件人或主题')).toHaveValue('Message')
+    expect(requests.slice(-2)).toEqual([
+      { folder, query: 'Message', after: cursor },
+      { folder, query: 'Message' },
+    ])
+    expect(writes).toBe(1)
+  })
+}
 test('restores the applied keyword and local dates on refresh and page navigation', async ({
   page,
 }) => {
   const requests: Filter[] = []
+  let emptied = false
   const rows = Array.from({ length: 25 }, (_, i) => ({
     ...row,
     id: '37bc4913-9448-4601-b555-f8ff3104a0' + String(i).padStart(2, '0'),
@@ -246,9 +308,11 @@ test('restores the applied keyword and local dates on refresh and page navigatio
     const filter: Filter = route.request().postDataJSON()
     requests.push(filter)
     return route.fulfill({
-      json: filter.after
+      json: emptied
         ? { items: [], next_cursor: null }
-        : { items: rows, next_cursor: rows.at(-1)!.id },
+        : filter.after
+          ? { items: [row], next_cursor: null }
+          : { items: rows, next_cursor: rows.at(-1)!.id },
     })
   })
   await inbox(page)
@@ -279,4 +343,14 @@ test('restores the applied keyword and local dates on refresh and page navigatio
     await expect(since).toHaveValue('2029-01-10')
     await expect(until).toHaveValue('2031-01-12')
   }
+  await button(page, '下一页').click()
+  await expect(page.locator('.mail-rows button')).toHaveCount(1)
+  const checks = requests.length
+  emptied = true
+  await button(page, '刷新邮件').click()
+  await expect(page.getByText('没有符合条件的邮件')).toBeVisible()
+  await expect(button(page, '上一页')).toBeDisabled()
+  expect(requests.slice(checks)).toEqual([{ ...applied, after: rows.at(-1)!.id }, applied])
+  await expect(since).toHaveValue('2029-01-10')
+  await expect(until).toHaveValue('2031-01-12')
 })
