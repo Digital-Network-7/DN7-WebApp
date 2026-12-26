@@ -2,6 +2,108 @@ import { test, expect } from '@playwright/test'
 import { button, fixture } from './account-page'
 import { example } from './account-fixtures'
 
+test('checks standby candidates across request pages and keeps withdrawals on an older server', async ({
+  page,
+}) => {
+  await fixture(page)
+  const id = (n: number) => '8b53cad0-3116-4d30-8ea4-' + String(n).padStart(12, '0')
+  const ref = (n: number) => ({ device_id: id(1000 + n), agent_id: id(n) })
+  const entry = (n: number) => ({
+    ...ref(n),
+    device_name: 'Node ' + n,
+    requested_at: 2,
+    delivery: 'pending',
+  })
+  const network = {
+    id: id(500),
+    name: 'Lab',
+    region: 'mainland',
+    revision: 1,
+    state: 'eligible',
+    on_expiry: null,
+    keep_rank: null,
+    created_at: 1,
+  }
+  const base = { network_id: network.id, forwarding: false, revision: 66 }
+  await page.route('**/api/v1/networks', (r) =>
+    r.fulfill({
+      json: {
+        plan: 'free',
+        limit: 1,
+        remaining: 0,
+        ends_at: null,
+        observed_at: 10,
+        notice_days: null,
+        revision: 66,
+        forwarding: false,
+        items: [network],
+      },
+    }),
+  )
+  const paths: string[] = []
+  let revision: number | undefined
+  await page.route('**/api/v1/networks/' + network.id + '/requests**', (r) => {
+    const url = new URL(r.request().url())
+    expect(r.request().method()).toBe('GET')
+    if (url.pathname.endsWith('/requests/candidates')) {
+      expect(url.search).toBe('')
+      paths.push('candidates')
+      return revision
+        ? r.fulfill({ json: { ...base, revision, items: [ref(66)] } })
+        : r.fulfill({ status: 404, json: { error: { code: 'not_found' } } })
+    }
+    paths.push(url.search)
+    return r.fulfill({
+      json: url.search
+        ? { ...base, items: [entry(65)], next: null }
+        : { ...base, items: Array.from({ length: 64 }, (_, i) => entry(i + 1)), next: id(64) },
+    })
+  })
+  await page.route('**/api/v1/agent/devices', (r) =>
+    r.fulfill({
+      json: {
+        enabled: true,
+        items: [1, 65, 66].map((n) => ({ ...ref(n), device_name: 'Node ' + n, online: true })),
+      },
+    }),
+  )
+  await page.route('**/api/v1/agent/routes', (r) =>
+    r.fulfill({ json: { items: [1, 65, 66].map((n) => ({ ...ref(n), ready: true })) } }),
+  )
+  await button(page, '私有网络').click()
+  await button(page, '设备申请 Lab').click()
+  await button(page, '选择待命设备').click()
+  await expect(page.getByRole('alert')).toContainText('暂时无法核对候选设备')
+  await expect(button(page, '申请')).toHaveCount(0)
+  await expect(button(page, '刷新申请')).toBeEnabled()
+  await button(page, '撤回').first().click()
+  await expect(button(page, '确认撤回')).toBeEnabled()
+  await button(page, '取消').click()
+  revision = base.revision + 1
+  await button(page, '选择待命设备').click()
+  await expect(page.getByRole('alert')).toContainText('私网清单已变化')
+  await expect(button(page, '申请')).toHaveCount(0)
+  await expect(button(page, '撤回').first()).toBeEnabled()
+  await button(page, '刷新申请').click()
+  revision = base.revision
+  for (const last of [false, true]) {
+    if (last) await button(page, '下一页').click()
+    await button(page, '选择待命设备').click()
+    await expect(button(page, '申请')).toHaveCount(1)
+    await expect(page.locator('.net-list')).toContainText('Node 66')
+    await button(page, '返回申请').click()
+  }
+  expect(paths).toEqual([
+    '',
+    'candidates',
+    'candidates',
+    '',
+    'candidates',
+    '?after=' + id(64),
+    'candidates',
+  ])
+})
+
 for (const result of ['duplicate', 'unknown']) {
   test(
     'handles a network review due during ' + result + ' create without replay',

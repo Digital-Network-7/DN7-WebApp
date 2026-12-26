@@ -43,7 +43,7 @@ const page = {
   items: [entry(2)],
   next: null,
 }
-const current: Review = { network, page }
+const current: Review = { network, page, after: '' }
 const signal = () => new AbortController().signal
 const target = entry(3)
 const add = { item: target, requested: true }
@@ -92,7 +92,10 @@ it('accepts only canonical bounded cursor pages with one installation for each d
 
 it('binds the response to the requested network, inventory version, cursor and browser login', async () => {
   const client = responses(inventory, session, page, session)
-  await expect(review(session, network.id, signal(), id(1), 4)).resolves.toEqual(current)
+  await expect(review(session, network.id, signal(), id(1), 4)).resolves.toEqual({
+    ...current,
+    after: id(1),
+  })
   expect(client.mock.calls[2]![0]).toBe(
     '/api/v1/networks/' + network.id + '/requests?after=' + id(1),
   )
@@ -130,6 +133,70 @@ it('requires a matching ready installation, not just the same logical device', a
   ])
 })
 
+const ref = (n: number) => ({ device_id: id(100 + n), agent_id: id(n) })
+const live = {
+  enabled: true,
+  items: [3, 4, 5, 6].map((n) => ({ ...ref(n), device_name: 'Lab', online: n !== 6 })),
+}
+const standby = { items: [3, 4, 5].map((n) => ({ ...ref(n), ready: n !== 5 })) }
+const candidates = {
+  network_id: network.id,
+  revision: 4,
+  forwarding: false,
+  items: [ref(3), ref(5), ref(6)],
+}
+const firstPage = {
+  ...current,
+  page: { ...page, items: Array.from({ length: 64 }, (_, i) => entry(i + 10)), next: id(73) },
+}
+const lastPage = { ...current, after: id(1) }
+it('intersects bounded candidates with ready online installations on the first and last request pages', async () => {
+  for (const view of [firstPage, lastPage]) {
+    const client = responses(live, standby, candidates, session)
+    expect(await available(session, view, signal())).toEqual([{ ...ref(3), device_name: 'Lab' }])
+    expect(client.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/agent/devices',
+      '/api/v1/agent/routes',
+      '/api/v1/networks/' + network.id + '/requests/candidates',
+      '/api/v1/auth/me',
+    ])
+    expect(client.mock.calls.every(([, opts]) => opts.method === 'GET')).toBe(true)
+  }
+  responses(live, standby, { ...candidates, items: [{ ...ref(3), agent_id: id(8) }] }, session)
+  expect(await available(session, lastPage, signal())).toEqual([])
+  const fullSinglePage = { ...current, page: { ...firstPage.page, next: null } }
+  for (const view of [current, fullSinglePage]) {
+    const client = responses(live, standby, session)
+    expect(await available(session, view, signal())).toHaveLength(2)
+    expect(client).toHaveBeenCalledTimes(3)
+  }
+})
+it('rejects malformed, stale or unavailable candidates and checks the browser login again', async () => {
+  const maximum = Array.from({ length: 128 }, (_, i) => ref(i + 1))
+  for (const change of [
+    { network_id: id(99) },
+    { revision: 5 },
+    { forwarding: true },
+    { extra: true },
+    { items: [ref(4), ref(3)] },
+    { items: [ref(3), ref(3)] },
+    { items: [ref(3), { ...ref(4), device_id: id(103) }] },
+    { items: [ref(3), { ...ref(4), agent_id: id(3) }] },
+    { items: [{ ...ref(3), grant: 'token' }] },
+    { items: [...maximum, ref(129)] },
+  ]) {
+    responses(live, standby, { ...candidates, ...change }, session)
+    await expect(available(session, lastPage, signal())).rejects.toThrow()
+  }
+  responses(live, standby, { ...candidates, items: maximum }, session)
+  expect(await available(session, lastPage, signal())).toHaveLength(2)
+  responses(live, standby, candidates, { ...session, csrf_token: 'rotated' })
+  await expect(available(session, lastPage, signal())).rejects.toMatchObject({ status: 401 })
+  responses(live, standby).mockResolvedValueOnce(
+    Response.json({ error: { code: 'not_found' } }, { status: 404 }),
+  )
+  await expect(available(session, lastPage, signal())).rejects.toMatchObject({ status: 404 })
+})
 it('sends only the confirmed binding and version, never accepts another installation or a grant', async () => {
   const client = responses(changed, session)
   await expect(changeRequest(session, current, add, signal())).resolves.toBe(5)

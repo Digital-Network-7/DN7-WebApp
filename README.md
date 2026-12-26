@@ -72,6 +72,8 @@ Check expiry notices and use **Retention order** to preview immediate changes an
 
 Open **Requests** to select an installation with confirmed standby. Check its name and Agent ID before submitting. Server checks the region. Refresh to see whether Relay has acknowledged the change. A receipt confirms the notice only. You can withdraw a request after the network freezes or the device disconnects.
 
+When requests span multiple pages, the picker checks up to 128 online installations against Server's list of unrequested devices and the current standby report. Older Servers or a changed list may prevent selection. Refresh or withdraw an existing request without loading every page.
+
 ## Personal inbox
 
 For a [local inbox on Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/mail.md), sign in with a verified DN7 address and open **Personal inbox** in the sidebar or Account. Add the key to a time-based authenticator, verify a fresh code, then store all ten recovery codes offline. Enter the separate confirmation string within ten minutes. Replacing the set immediately cancels old codes and inbox unlocks.

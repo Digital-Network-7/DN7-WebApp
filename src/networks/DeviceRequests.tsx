@@ -63,7 +63,7 @@ export function Requests({ id, session, back, dismiss, signOut }: Props) {
   const [intent, setIntent] = useState<Intent>()
   const [busy, setBusy] = useState<'read' | 'write'>()
   const [saved, setSaved] = useState<'added' | 'removed' | 'existing'>()
-  const [failure, setFailure] = useState<{ error: unknown; write: boolean }>()
+  const [failure, setFailure] = useState<{ error: unknown; write: boolean; choosing: boolean }>()
   const run = useCallback(
     (job?: Job) => {
       if (active.current) return
@@ -110,8 +110,9 @@ export function Requests({ id, session, back, dismiss, signOut }: Props) {
             signOut(true)
             return
           }
-          setCurrent(undefined)
-          setFailure({ error, write })
+          const choosing = job?.kind === 'choose'
+          if (!choosing) setCurrent(undefined)
+          setFailure({ error, write, choosing })
         })
         .finally(() => {
           if (active.current === pending) {
@@ -182,7 +183,13 @@ export function Requests({ id, session, back, dismiss, signOut }: Props) {
         </div>
         {failure && (
           <Problem>
-            {explain(failure.error, t)}
+            {failure.choosing &&
+            !(failure.error instanceof ApiProblem && failure.error.status === 412)
+              ? t(
+                  '暂时无法核对候选设备。请刷新申请后重试，已有申请仍可撤回。',
+                  'Could not verify candidate devices. Refresh requests to try again. Existing requests can still be withdrawn.',
+                )
+              : explain(failure.error, t)}
             {failure.write && (
               <span className="net-help">
                 {t(
