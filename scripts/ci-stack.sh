@@ -23,10 +23,10 @@ build_project() (
     sh scripts/core.sh check
     cargo build --frozen "$@"
 )
-build_project DN7-Server 0d4d5288a5f197d97c127146ab72e811161298efe7b17c57a24c2377ed0d1e38 --bin dn7-server
+build_project DN7-Server 8b4ef8679cfb3eb5e04516d0105a3302a3fad7572fe24682f55c46ff41ded35b --bin dn7-server
 build_project DN7-Agent ab2e3e0d09df3821b64d8127bde13212c9a23f3f83a2cca97487c631ad215b16 -p dn7-agent-local --bins --examples
 printf 'DN7_AGENT_BIN_DIR=%s/debug\n' "$CARGO_TARGET_DIR" >>"$GITHUB_ENV"
-build_project DN7-Relay e2f34a3407ac84bdeecb135f59f85a681e45499ddd1faa86c7fd1dccc57117c2 -p dn7-relay -p dn7-relay-lab --bins
+build_project DN7-Relay 3204e981e131dc6f0ebc8a7853899dcaf58fc3c881f913dacbca949f03faf1d5 -p dn7-relay -p dn7-relay-lab --bins
 printf 'DN7_RELAY_BIN_DIR=%s/debug\n' "$CARGO_TARGET_DIR" >>"$GITHUB_ENV"
 printf 'DN7_LIVE_SERVER=%s/debug/dn7-server\n' "$CARGO_TARGET_DIR" >>"$GITHUB_ENV"
 printf 'DN7_INTEGRATED_FIXTURE=%s/DN7-Relay/tools/lab/integrated.py\n' "$stack" >>"$GITHUB_ENV"
