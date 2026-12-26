@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, LockKeyhole, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
+import { AtSign, ChevronRight, LockKeyhole, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
 import { ApiProblem, logout, membership } from '../api/client'
 import type { Session, SignOut } from '../api/models'
 import { describe } from '../api/problems'
@@ -62,6 +62,15 @@ function PlanGrid({ data }: { data: Membership }) {
           {row(t('年费', 'Annual'), (tier) => price(tier.yearly_fen))}
           {row(t('带宽', 'Bandwidth'), (tier) => bandwidth(tier.plan, t))}
           {row(t('调度', 'Scheduling'), (tier) => scheduling(tier.plan, t))}
+          {row(
+            t('私有网络', 'Private networks'),
+            (tier) => ({ free: '1', pro: '2', ultra: '5' })[tier.plan],
+          )}
+          {row(t('建网区域', 'Regions'), (tier) =>
+            tier.plan === 'free'
+              ? t('中国大陆', 'Mainland China')
+              : t('大陆或境外', 'Mainland or overseas'),
+          )}
           {limited &&
             row(t('月高速流量', 'Monthly data'), (tier) =>
               tier.monthly_high_speed_bytes === null ? (
@@ -78,8 +87,8 @@ function PlanGrid({ data }: { data: Membership }) {
       </table>
       <p className="hint">
         {t(
-          '线路由系统自动分配。当前未开放在线订阅。',
-          'Routes are assigned automatically. Online subscriptions are unavailable.',
+          '私网不限设备数，同一网络限同一区域。线路由系统分配，实际速度受节点负载影响。当前未开放在线订阅。',
+          'Private networks have no device limit and stay in one region. Routing is automatic. Speeds vary with load. Online subscriptions are unavailable.',
         )}
       </p>
     </section>
@@ -122,11 +131,12 @@ function Summary({ data, children }: { data: Membership; children: ReactNode }) 
 interface Props {
   session: Session
   inUse: boolean
+  manageName?: () => void
   dismiss: () => void
   verified: (data: Membership) => void
   signOut: SignOut
 }
-export function Account({ session, inUse, dismiss, verified, signOut }: Props) {
+export function Account({ session, inUse, dismiss, verified, signOut, manageName }: Props) {
   const { t } = useLocale()
   const [data, setData] = useState<Membership>()
   const [error, setError] = useState<unknown>()
@@ -233,6 +243,18 @@ export function Account({ session, inUse, dismiss, verified, signOut }: Props) {
         <div>
           <strong>{session.user.email}</strong>
           {data && <span>{display[data.plan]}</span>}
+          {manageName && (
+            <button
+              type="button"
+              className="account-security link"
+              onClick={manageName}
+              disabled={busy}
+            >
+              <AtSign size={14} />
+              {t('管理用户名', 'Manage username')}
+              <ChevronRight size={14} />
+            </button>
+          )}
           <button
             ref={entry}
             className="account-security link"

@@ -8,6 +8,8 @@
 
 在浏览器中管理 Linux 主机。当前版本对接 [DN7 Server](https://github.com/Digital-Network-7/DN7-Server)，支持注册、登录、退出和持久化的设备与身份管理。桌面和窄屏界面沿用 [C2 工作台设计](https://github.com/Digital-Network-7/DN7-Design/tree/main/designs/DN7-WebApp/02-agent-workspace)。可在登录页或侧栏切换简体中文和英文。
 
+使用[本机验证注册](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/enrollment.zh-CN.md)时，先填写 `@dn7.cn` 前的用户名，验证辅助邮箱后再设置密码。进入**账户 → 管理用户名**可核对年度次数、保护期和需要立即释放的旧地址。小程序自动分配名称的用户可跳过首次提示。公网保持关闭注册。
+
 ## 打开工作台
 
 请使用 Node.js 24.17 或更新的 24.x 版本和 npm。先按 DN7 Server 的说明配置存储与账户，在 `127.0.0.1:18700` 启动服务，允许来源 `http://localhost:5173`。再到本仓库根目录运行以下命令。
@@ -146,6 +148,7 @@ DN7_BROWSER=firefox npm run e2e:files
 
 ```sh
 DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:live
+DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:enrollment
 ```
 
 本地联调需要支持会员与快捷指令接口的 DN7 Server。套件在新建的私有目录中启动独立服务，创建测试账户，检查无障碍、资产编辑、双标签并发冲突和退出登录，进程结束时清理测试数据库。设置 `DN7_BROWSER=chrome` 可使用本机已安装的 Google Chrome，在独立上下文中运行。标准 CI 分别在 Chromium 与 Firefox 中执行无需独立 Server 的测试，检查浏览器的 Origin 请求头。两款浏览器也支持 `e2e:live`。下文的 SSH 测试使用 Chromium 的临时证书公钥校验机制。

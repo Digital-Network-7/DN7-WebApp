@@ -8,6 +8,8 @@
 
 Manage Linux hosts from a browser. The workbench connects to [DN7 Server](https://github.com/Digital-Network-7/DN7-Server) for account registration, sign-in, sign-out, and a persistent inventory. The desktop and narrow layouts follow the [C2 workbench](https://github.com/Digital-Network-7/DN7-Design/tree/main/designs/DN7-WebApp/02-agent-workspace). Switch between Simplified Chinese and English on the sign-in screen or in the navigation rail.
 
+In [verified local enrollment](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/enrollment.md), choose only the part before `@dn7.cn`, verify an external email, then set a password. **Account → Manage username** shows the yearly allowance, protected address and exact release warning. People with an assigned MiniApp name can skip the first prompt. Hosted registration remains closed.
+
 ## Open the workbench
 
 Use Node.js 24.17 or later in the 24.x series and npm. Start DN7 Server on `127.0.0.1:18700` with the allowed origin `http://localhost:5173`, following its own storage and account instructions. Then run these commands from this repository.
@@ -146,6 +148,7 @@ Unit tests exercise the API boundary and input handling. The browser suite uses 
 
 ```sh
 DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:live
+DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:enrollment
 ```
 
 The live suite requires the membership and snippets endpoints. It starts a disposable local server in a new private directory. It creates test accounts, checks accessibility, edits inventory, races two browser tabs, verifies sign-out, and removes the test database on process exit. Set `DN7_BROWSER=chrome` to use an installed Google Chrome in an isolated browser context. The standard CI job runs the self-contained tests in Chromium and Firefox, including verification of the browser's Origin header. Both engines also support `e2e:live`. The SSH checks below use Chromium's temporary certificate pins.

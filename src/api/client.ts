@@ -42,7 +42,7 @@ export async function request<T>(
   mutation?: Mutation,
   signal?: AbortSignal,
   strict?: {
-    status: 200 | 201 | 204
+    status: 200 | 201 | 202 | 204
     limit?: number
     errors?: boolean
     etag?: (value: T) => string

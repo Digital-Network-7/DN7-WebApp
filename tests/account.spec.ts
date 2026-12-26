@@ -14,7 +14,14 @@ test('benefits come from the session, absent usage stays unknown, and the dialog
   await expect(dialog.locator('.account-usage')).toContainText('2026-11 UTC')
   await expect(dialog.locator('.usage-empty')).toContainText('暂无已确认')
   await expect(dialog.locator('.usage-data,meter,a')).toHaveCount(0)
-  await expect(dialog.locator('.plan-table tbody th')).toHaveText(['月费', '年费', '带宽', '调度'])
+  await expect(dialog.locator('.plan-table tbody th')).toHaveText([
+    '月费',
+    '年费',
+    '带宽',
+    '调度',
+    '私有网络',
+    '建网区域',
+  ])
   await expect(dialog.locator('tbody td')).toHaveText([
     '¥0',
     '¥0.99',
@@ -28,6 +35,12 @@ test('benefits come from the session, absent usage stays unknown, and the dialog
     '常规',
     '优先',
     '优先',
+    '1',
+    '2',
+    '5',
+    '中国大陆',
+    '大陆或境外',
+    '大陆或境外',
   ])
   await fits(page)
   await accessible(page)
@@ -56,6 +69,8 @@ test('English benefit labels follow plan IDs even when server speeds and ranks c
     'Annual',
     'Bandwidth',
     'Scheduling',
+    'Private networks',
+    'Regions',
     'Monthly data',
     'After limit',
   ])

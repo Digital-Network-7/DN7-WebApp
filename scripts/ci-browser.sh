@@ -16,6 +16,8 @@ run_suite() {
 }
 run_suite e2e:live chromium
 run_suite e2e:live firefox
+run_suite e2e:enrollment chromium
+run_suite e2e:enrollment firefox
 run_suite e2e:workspace chromium
 run_suite e2e:tabs chromium
 run_suite e2e:tabs firefox

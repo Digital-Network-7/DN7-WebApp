@@ -12,6 +12,7 @@
     "check": "tsc -b && eslint . && prettier --check .",
     "test": "vitest run",
     "e2e": "playwright test",
+    "e2e:enrollment": "playwright test --config=playwright.enrollment.config.ts",
     "e2e:live": "playwright test --config=playwright.live.config.ts",
     "format": "prettier --write .",
     "preview": "vite preview",

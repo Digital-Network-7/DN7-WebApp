@@ -3,7 +3,7 @@ import base from './playwright.config'
 export default defineConfig({
   ...base,
   testMatch: '**/*.live.spec.ts',
-  testIgnore: [],
+  testIgnore: ['**/*.enrollment.live.spec.ts'],
   workers: 1,
   preserveOutput: 'never',
   webServer: [

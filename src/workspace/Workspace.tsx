@@ -4,6 +4,9 @@ import { useHostKey } from '../hostkeys/useHostKey'
 import type { Destination } from '../snippets/model'
 import { usePlan } from '../account/usePlan'
 import { Account } from '../account/Account'
+import { Username } from '../account/Username'
+import { dn7Account, readName, type Profile } from '../account/names'
+import { ApiProblem, registrationEnabled } from '../api/client'
 import { useFiles } from '../transfer/useFiles'
 import { useAgents } from '../agent/useAgents'
 import { AgentDialog, ChooseMethod, type AgentAction } from '../agent/Pair'
@@ -11,7 +14,16 @@ import { AgentDetails, AgentRows } from '../agent/Device'
 import type { AgentDevice, Binding } from '../agent/wire'
 import { useTabs, TabList, Terminals } from '../terminal/Tabs'
 import { useBindings } from '../terminal/useBindings'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -245,6 +257,41 @@ export function Workspace({ session, signOut }: Props) {
   const { snapshot, refreshing, error, refresh, commit } = useCatalog(session, signOut)
   const agents = useAgents(session, signOut)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [email, setEmail] = useState(session.user.email)
+  const [username, setUsername] = useState<Profile | 'edit' | null>(null)
+  const canRename = registrationEnabled() && dn7Account(email)
+  const accountSession = useMemo(
+    () =>
+      email === session.user.email ? session : { ...session, user: { ...session.user, email } },
+    [email, session],
+  )
+  useEffect(() => {
+    if (!registrationEnabled() || !dn7Account(session.user.email)) return
+    let request: AbortController | null = null
+    async function update(prompt: boolean) {
+      request?.abort()
+      const next = new AbortController()
+      request = next
+      try {
+        const profile = await readName(session, next.signal)
+        if (next.signal.aborted) return
+        setEmail(profile.name + '@dn7.cn')
+        if (prompt && profile.suggest_name && !document.querySelector('dialog[open]'))
+          setUsername(profile)
+      } catch (error) {
+        if (!next.signal.aborted && error instanceof ApiProblem && error.isExpired) signOut(true)
+      }
+    }
+    void update(true)
+    const visible = () => {
+      if (!document.hidden) void update(false)
+    }
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      request?.abort()
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [session, signOut])
   const { plan, verified } = usePlan(session, accountOpen, signOut)
   const [agentModal, setAgentModal] = useState<AgentAction | 'choose' | null>(null)
   const [agentId, setAgentId] = useState<string>()
@@ -415,11 +462,11 @@ export function Workspace({ session, signOut }: Props) {
         <span className="space" />
         <LanguageButton compact />
         <IconButton
-          label={t('账户 ', 'Account ') + session.user.email.slice(0, 2).toUpperCase()}
+          label={t('账户 ', 'Account ') + email.slice(0, 2).toUpperCase()}
           className="avatar"
           action={() => setAccountOpen(true)}
         >
-          {session.user.email.slice(0, 2).toUpperCase()}
+          {email.slice(0, 2).toUpperCase()}
         </IconButton>
       </nav>
       {sidebar && (
@@ -547,7 +594,7 @@ export function Workspace({ session, signOut }: Props) {
           <ShieldCheck size={15} />
           <span>{t('已登录', 'Signed in')}</span>
           <span className="divider" />
-          <span className="email">{session.user.email}</span>
+          <span className="email">{email}</span>
           <span className="space" />
           {plan && (
             <span className="badge" title={t('上次核对的个人方案', 'Last verified plan')}>
@@ -584,9 +631,29 @@ export function Workspace({ session, signOut }: Props) {
           />
         </Suspense>
       )}
+      {username && (
+        <Username
+          session={session}
+          signOut={signOut}
+          changed={setEmail}
+          suggestion={username === 'edit' ? undefined : username}
+          dismiss={() => {
+            setUsername(null)
+            if (username === 'edit') setAccountOpen(true)
+          }}
+        />
+      )}
       {accountOpen && (
         <Account
-          session={session}
+          session={accountSession}
+          manageName={
+            canRename
+              ? () => {
+                  setAccountOpen(false)
+                  setUsername('edit')
+                }
+              : undefined
+          }
           verified={verified}
           dismiss={() => setAccountOpen(false)}
           signOut={signOut}
