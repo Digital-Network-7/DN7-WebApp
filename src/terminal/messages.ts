@@ -29,7 +29,10 @@ export function issueText(issue: Issue, t: Translate) {
     case 'agent.offline':
       return t('Agent 路由暂不可用。', 'Agent route unavailable.')
     case 'terminal.slow_consumer':
-      return t('终端处理输出过慢。', 'The terminal cannot keep up with output.')
+      return t(
+        '终端数据积压或处理超时。请先核对远端状态。',
+        'The terminal has a backlog or timed out. Check the remote session before continuing.',
+      )
     case 'uncertain':
       return t(
         '申请状态待确认，未自动重连。',

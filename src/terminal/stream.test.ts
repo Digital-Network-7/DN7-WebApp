@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import contract from '../../tests/contract-v1.json'
+import { issueText } from './messages'
 import { Stream, type Phase } from './stream'
 import {
   decode,
@@ -232,6 +233,10 @@ describe('terminal bytes, flow control and termination', () => {
     expect(socket.frames).toHaveLength(3)
     expect(phases.at(-1)).toEqual({ kind: 'active', warning: 'overload' })
     stream.dispose()
+  })
+  it('reports terminal backlog and timeouts without assuming a transfer direction', () => {
+    expect(issueText('terminal.slow_consumer', (zh) => zh)).toMatch(/积压.*超时/)
+    expect(issueText('terminal.slow_consumer', (_, en) => en)).toMatch(/backlog.*timed out/i)
   })
   it('drops late callbacks and never reconnects or replays after a socket failure', async () => {
     const { stream, socket, phases, dial, pending } = await active()
