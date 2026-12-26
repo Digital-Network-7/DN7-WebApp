@@ -12,6 +12,8 @@ In [verified local enrollment](https://github.com/Digital-Network-7/DN7-Server/b
 
 In the same private mode, **Account → MiniApp connection** links an existing address. Confirm your password, enter the first code in your own MiniApp, review the full address there and enter its approval code and a fresh authenticator or verified email code in the original browser. Both sides use one window of at most two minutes. A successful link signs out all sessions. Sign in again to the same account. The hosted build has no binding entry.
 
+In a private build with mailbox protection enabled, **Account → Change auxiliary email** supports loss of access to the old address. Enter the new external email, current password and a fresh authenticator code. Submit the emailed code and one unused recovery code. After the delivery service accepts the warning to the old address, wait 72 hours. Refresh the request and complete a second verification within the next 24 hours. You can cancel during the wait. The spent recovery code stays spent. Only final confirmation changes the address and ends all logins. If the response is lost, check the status and the security notices before doing anything else.
+
 ## Open the workbench
 
 Use Node.js 24.17 or later in the 24.x series and npm. Start DN7 Server on `127.0.0.1:18700` with the allowed origin `http://localhost:5173`, following its own storage and account instructions. Then run these commands from this repository.

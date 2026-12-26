@@ -85,7 +85,7 @@ async function enroll(page: Page, resume = false) {
     JSON.stringify([localStorage, sessionStorage, location.href]),
   )
   expect([confirmation, secret, password, recovery].some((s) => stored.includes(s))).toBe(false)
-  return { email, password, secret }
+  return { email, password, secret, recovery, auxiliary_email }
 }
 
 test('activate mailbox and read only plain text, paginate, search, move and lock', async ({
@@ -244,4 +244,133 @@ test('an inactive tab drops the reader and cannot recover it after revocation', 
   await button(page, '重新检查').click()
   await expect(page.getByLabel('验证器动态码')).toBeVisible()
   await expect(page.locator('article')).toHaveCount(0)
+})
+
+async function applyChange(page: Page) {
+  const owner = await enroll(page)
+  const destination = randomUUID() + '@example.invalid'
+  const dialog = page.getByRole('dialog')
+  const click = (label: string) => button(page, label).click()
+  const field = (label: string) => page.getByLabel(label, { exact: true })
+  await click('关闭')
+  await click('账户 BO')
+  await click('更换辅助邮箱')
+  await page.setViewportSize({ width: 320, height: 720 })
+  const verify = async (purpose: 'request' | 'review') => {
+    await field('新辅助邮箱').fill(destination)
+    await field('当前密码').fill(owner.password)
+    await field('验证器动态码').fill(token(owner.secret, purpose === 'request' ? 1 : 0))
+    await click('发送新邮箱验证码')
+    await expect(field('新邮箱验证码')).toBeVisible()
+    return lab.auxiliaryCode(purpose, destination)
+  }
+  await field('当前密码').fill(owner.password)
+  await toggleVisibility(page, true)
+  await expect(field('当前密码')).toHaveCount(0)
+  await toggleVisibility(page, false)
+  await expect(field('当前密码')).toHaveValue('')
+  await noOverflow(dialog)
+  const code = await verify('request')
+  await accessible(page)
+  await noOverflow(dialog)
+  const submit = async (value: string) => {
+    await field('新邮箱验证码').fill(value)
+    await field('一次性恢复码').fill(owner.recovery)
+    await dialog.getByRole('checkbox').check()
+    await click('提交换绑申请')
+  }
+  await submit(code === '000000' ? '000001' : '000000')
+  await expect(dialog).toContainText('验证未通过')
+  await expect(field('一次性恢复码')).toHaveValue('')
+  await submit(code)
+  await expect(dialog).toContainText('等待原邮箱通知回执')
+  await expect
+    .poll(() => lab.notices(owner.email, 'auxiliary_requested'))
+    .toEqual([owner.auxiliary_email])
+  await expect
+    .poll(async () => {
+      const response = await page.request.get('/api/v1/account/auxiliary', { headers })
+      return (await response.json()).pending?.stage
+    })
+    .toBe('waiting')
+  await click('刷新状态')
+  await expect(dialog).toContainText('申请处于等待期')
+  await expect(dialog).not.toContainText(destination)
+  await expect(field('新辅助邮箱')).toHaveCount(0)
+  await noOverflow(dialog)
+  const stored = await page.evaluate(() =>
+    JSON.stringify([localStorage, sessionStorage, location.href]),
+  )
+  expect(
+    [destination, owner.password, owner.recovery, owner.secret].some((s) => stored.includes(s)),
+  ).toBe(false)
+  return { owner, destination, dialog, verify, click, field }
+}
+test('auxiliary change can be cancelled during review delay without leaking the destination', async ({
+  page,
+}) => {
+  const { owner, dialog, click, field } = await applyChange(page)
+  await click('取消换绑申请')
+  await click('保留申请')
+  await expect(dialog).toContainText('申请处于等待期')
+  await click('取消换绑申请')
+  await click('确认取消申请')
+  await expect(dialog).toContainText('申请已取消')
+  await expect(field('新辅助邮箱')).toBeVisible()
+  await expect
+    .poll(() => lab.notices(owner.email, 'auxiliary_cancelled'))
+    .toEqual([owner.auxiliary_email])
+})
+test('auxiliary change asks for fresh proof after the delay and ends all logins', async ({
+  page,
+  browser,
+}) => {
+  const { owner, destination, dialog, verify, click, field } = await applyChange(page)
+  const other = await browser.newContext({ baseURL: origin })
+  try {
+    const { email, password } = owner
+    expect(
+      (
+        await other.request.post('/api/v1/auth/login', { headers, data: { email, password } })
+      ).status(),
+    ).toBe(200)
+    lab.advanceReview(email)
+    await click('刷新状态')
+    await expect(dialog).toContainText('请完成换绑复核')
+    const code = await verify('review')
+    await expect(field('一次性恢复码')).toHaveCount(0)
+    await noOverflow(dialog)
+    await field('新邮箱验证码').fill(code)
+    await dialog.getByRole('checkbox').check()
+    await click('确认换绑并退出')
+    await expect(page.getByRole('status')).toContainText('辅助邮箱已换绑')
+    for (const client of [page.request, other.request])
+      expect((await client.get('/api/v1/auth/me', { headers })).status()).toBe(401)
+    await expect
+      .poll(() => lab.notices(email, 'auxiliary_changed'))
+      .toEqual([owner.auxiliary_email, destination].sort())
+  } finally {
+    await other.close()
+  }
+})
+
+test('lost final receipt checks the login once without repeating the change', async ({ page }) => {
+  const { owner, dialog, verify, click, field } = await applyChange(page)
+  lab.advanceReview(owner.email)
+  await click('刷新状态')
+  await expect(dialog).toContainText('请完成换绑复核')
+  const code = await verify('review')
+  let attempts = 0
+  await page.route('**/api/v1/account/auxiliary/confirm', async (route) => {
+    ++attempts
+    const reply = await route.fetch({ maxRetries: 0 })
+    expect(reply.status()).toBe(204)
+    await route.abort('failed')
+  })
+  await field('新邮箱验证码').fill(code)
+  await dialog.getByRole('checkbox').check()
+  await click('确认换绑并退出')
+  await expect(page.getByRole('alert')).toContainText('无法确认换绑结果')
+  expect(attempts).toBe(1)
+  expect((await page.request.get('/api/v1/auth/me', { headers })).status()).toBe(401)
 })

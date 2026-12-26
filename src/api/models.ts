@@ -30,7 +30,8 @@ export const identitySchema = z.object({
 export const pageSchema = <T>(schema: z.ZodType<T>) =>
   z.object({ items: z.array(schema), next_cursor: uuid.nullable() })
 export type Session = z.infer<typeof sessionSchema>
-export type SignOutNotice = 'changed' | 'unknown' | 'linked' | 'link_unknown'
+export type SignOutNotice =
+  'changed' | 'unknown' | 'linked' | 'link_unknown' | 'auxiliary' | 'auxiliary_unknown'
 export type SignOut = (expired: boolean, signOutNotice?: SignOutNotice) => void
 export type Device = z.infer<typeof deviceSchema>
 export type Identity = z.infer<typeof identitySchema>

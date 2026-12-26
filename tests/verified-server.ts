@@ -33,6 +33,8 @@ export async function verifiedServer() {
     }
   }
   const codes = new Map<string, string>()
+  const auxiliary = new Map<string, string>()
+  const notices = new Map<string, { account: string; event: string; to: string }>()
   const links = new Map<string, string>()
   const subjects = new Map<string, string>()
   const provider = createServer({ allowHalfOpen: true }, (client) => {
@@ -54,6 +56,25 @@ export async function verifiedServer() {
         ) {
           const box = request.operation === 'send_code' ? codes : links
           box.set(request.to, request.code)
+          client.end('OK')
+        } else if (
+          request.operation === 'send_auxiliary_code' &&
+          request.to.endsWith('@example.invalid') &&
+          ['review', 'request'].includes(request.purpose) &&
+          /^\d{6}$/.test(request.code)
+        ) {
+          auxiliary.set(request.purpose + '/' + request.to, request.code)
+          client.end('OK')
+        } else if (
+          request.operation === 'security_notice' &&
+          request.to.endsWith('@example.invalid') &&
+          request.delivery_id
+        ) {
+          notices.set(request.delivery_id, {
+            account: request.account,
+            event: request.event,
+            to: request.to,
+          })
           client.end('OK')
         } else if (request.operation === 'verify_mini' && subjects.has(request.platform_code)) {
           const subject = subjects.get(request.platform_code)
@@ -96,6 +117,8 @@ export async function verifiedServer() {
     await new Promise<void>((done) => provider.close(() => done()))
     codes.clear()
     links.clear()
+    auxiliary.clear()
+    notices.clear()
     subjects.clear()
     rmSync(root, { recursive: true, force: true })
   }
@@ -147,6 +170,44 @@ export async function verifiedServer() {
       })
       if (result.status !== 'stored') throw Error('Unable to deliver inbox fixture')
       return delivery_id
+    },
+    auxiliaryCode(purpose: 'request' | 'review', to: string) {
+      const key = purpose + '/' + to
+      const value = auxiliary.get(key)
+      if (!value) throw Error('No auxiliary verification message received')
+      auxiliary.delete(key)
+      return value
+    },
+    notices(email: string, event: string) {
+      return [...notices.values()]
+        .filter((n) => n.event === event && n.account === email)
+        .map((n) => n.to)
+        .sort()
+    },
+    // Simulate a return after restart in the disposable fixture only. No
+    // production clock hooks or waiting-period overrides exist over HTTP.
+    advanceReview(email: string) {
+      const db = new DatabaseSync(join(root, 'db', 'control.sqlite3'))
+      try {
+        db.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE')
+        const id = '(SELECT id FROM accounts WHERE email=?)'
+        const changed = db
+          .prepare(
+            "UPDATE auxiliary_changes SET created_at=unixepoch()-259201,notified_at=unixepoch()-259201,notice_boot='previous' WHERE notified_at IS NOT NULL AND owner_id=" +
+              id,
+          )
+          .run(email)
+        if (changed.changes !== 1) throw Error('Test application is not waiting')
+        if (
+          db
+            .prepare('UPDATE account_factors SET last_step=last_step-8640 WHERE owner_id=' + id)
+            .run(email).changes !== 1
+        )
+          throw Error('Test factor missing')
+        db.exec('COMMIT')
+      } finally {
+        db.close()
+      }
     },
     linkCode(email: string) {
       const value = links.get(email)

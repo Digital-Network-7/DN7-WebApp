@@ -275,6 +275,7 @@ function Empty({ category, create }: { category: Category; create: () => void })
 }
 
 const NetworkDialog = lazy(() => import('../networks/Networks'))
+const Auxiliary = lazy(() => import('../account/AuxiliaryDialog'))
 const InboxDialog = lazy(() => import('../mail/Mail'))
 const SnippetDialog = lazy(() => import('../snippets/SnippetDialog'))
 export function Workspace({ session, signOut }: Props) {
@@ -282,6 +283,7 @@ export function Workspace({ session, signOut }: Props) {
   const { t } = useLocale()
   const { snapshot, refreshing, error, refresh, commit } = useCatalog(session, signOut)
   const agents = useAgents(session, signOut)
+  const [auxiliaryOpen, setAuxiliaryOpen] = useState(false)
   const [miniOpen, setMiniOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [networksOpen, setNetworksOpen] = useState(false)
@@ -379,6 +381,8 @@ export function Workspace({ session, signOut }: Props) {
     hostKey.dialog ||
     library !== null ||
     accountOpen ||
+    auxiliaryOpen ||
+    miniOpen ||
     networksOpen ||
     inboxOpen !== undefined ||
     username !== null ||
@@ -729,6 +733,25 @@ export function Workspace({ session, signOut }: Props) {
           }}
         />
       )}
+      {auxiliaryOpen && (
+        <Suspense
+          fallback={
+            <div role="status" className="file-opening">
+              <Busy />
+            </div>
+          }
+        >
+          <Auxiliary
+            key={email}
+            session={accountSession}
+            signOut={signOut}
+            dismiss={() => {
+              setAuxiliaryOpen(false)
+              setAccountOpen(true)
+            }}
+          />
+        </Suspense>
+      )}
       {miniOpen && (
         <MiniLink
           key={email}
@@ -742,6 +765,14 @@ export function Workspace({ session, signOut }: Props) {
       )}
       {accountOpen && (
         <Account
+          auxiliary={
+            canRename
+              ? () => {
+                  setAccountOpen(false)
+                  setAuxiliaryOpen(true)
+                }
+              : undefined
+          }
           linkMini={
             canRename
               ? () => {

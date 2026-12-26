@@ -141,6 +141,22 @@ export function Auth({
                     )}
                   </p>
                 )}
+                {notice === 'auxiliary' && (
+                  <p className="hint" role="status">
+                    {t(
+                      '辅助邮箱已换绑，所有设备均已退出。请重新登录。',
+                      'Auxiliary email updated. All devices were signed out. Sign in again.',
+                    )}
+                  </p>
+                )}
+                {notice === 'auxiliary_unknown' && (
+                  <Problem>
+                    {t(
+                      '无法确认换绑结果。请重新登录，核对安全通知。系统未自动重试。',
+                      'Change unconfirmed. Sign in and check your security notices. No request was repeated.',
+                    )}
+                  </Problem>
+                )}
                 {notice === 'linked' && (
                   <p className="hint" role="status">
                     {t(

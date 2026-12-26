@@ -142,6 +142,7 @@ interface Props {
   inUse: boolean
   manageName?: () => void
   linkMini?: () => void
+  auxiliary?: () => void
   openInbox?: () => void
   dismiss: () => void
   verified: (data: Membership) => void
@@ -155,6 +156,7 @@ export function Account({
   signOut,
   manageName,
   linkMini,
+  auxiliary,
   openInbox,
 }: Props) {
   const { t } = useLocale()
@@ -284,6 +286,18 @@ export function Account({
             >
               <AtSign size={14} />
               {t('管理用户名', 'Manage username')}
+              <ChevronRight size={14} />
+            </button>
+          )}
+          {auxiliary && (
+            <button
+              type="button"
+              className="account-security link"
+              disabled={busy}
+              onClick={auxiliary}
+            >
+              <Mail size={14} />
+              {t('更换辅助邮箱', 'Change auxiliary email')}
               <ChevronRight size={14} />
             </button>
           )}
