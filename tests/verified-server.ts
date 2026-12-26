@@ -1,10 +1,10 @@
 // Test-only adapter. The Playwright process owns both ends of the loopback lab.
 // No external email provider, live platform account or persistent OTP log.
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { chmodSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createConnection, createServer } from 'node:net'
 import { join } from 'node:path'
 
 export async function verifiedServer() {
@@ -12,6 +12,25 @@ export async function verifiedServer() {
   if (!binary) throw Error('Set DN7_LIVE_SERVER to the matching local Server binary')
   const root = mkdtempSync(join(realpathSync('/tmp'), 'dn7-verify-'))
   const socket = join(root, 'local.sock')
+  const inbox = join(root, 'inbox')
+  mkdirSync(inbox, { mode: 0o700 })
+  writeFileSync(join(inbox, 'mail.key'), randomBytes(96), { mode: 0o600, flag: 'wx' })
+  async function inbound(request: unknown) {
+    const stream = createConnection(join(inbox, 'inbound.sock'))
+    stream.setTimeout(5000, () => stream.destroy(new Error('Receipt deadline')))
+    try {
+      await once(stream, 'connect')
+      stream.end(JSON.stringify(request))
+      let data = ''
+      for await (const chunk of stream) {
+        data += chunk.toString('utf8')
+        if (data.length > 8192) throw new Error('Oversized inbox response')
+      }
+      return JSON.parse(data)
+    } finally {
+      stream.destroy()
+    }
+  }
   const codes = new Map<string, string>()
   const subjects = new Map<string, string>()
   const provider = createServer({ allowHalfOpen: true }, (client) => {
@@ -51,6 +70,8 @@ export async function verifiedServer() {
     [
       '--data-dir',
       join(root, 'db'),
+      '--mail-dir',
+      inbox,
       '--signup-socket',
       socket,
       '--origin',
@@ -88,6 +109,26 @@ export async function verifiedServer() {
   }
   return {
     close,
+    async deliver(recipient: string, subject: string, text: string, withAttachment = false) {
+      const delivery_id = randomUUID()
+      const lease = await inbound({ operation: 'resolve', recipient, delivery_id })
+      if (lease.status !== 'ready') throw Error('Test inbox is not ready')
+      const result = await inbound({
+        operation: 'deliver',
+        delivery_id,
+        lease: lease.lease,
+        message: {
+          sender: 'system@example.invalid',
+          subject,
+          text,
+          attachments: withAttachment
+            ? [{ filename: 'log.txt', base64: Buffer.from('inert fixture').toString('base64') }]
+            : [],
+        },
+      })
+      if (result.status !== 'stored') throw Error('Unable to deliver inbox fixture')
+      return delivery_id
+    },
     code(email: string) {
       const code = codes.get(email)
       if (!code) throw Error('No verification message received')

@@ -30,6 +30,7 @@ import {
   FolderOpen,
   ArrowDownUp,
   KeyRound,
+  Mail,
   PanelLeft,
   PanelLeftClose,
   Plus,
@@ -250,6 +251,7 @@ function Empty({ category, create }: { category: Category; create: () => void })
   )
 }
 
+const InboxDialog = lazy(() => import('../mail/Mail'))
 const SnippetDialog = lazy(() => import('../snippets/SnippetDialog'))
 export function Workspace({ session, signOut }: Props) {
   const [library, setLibrary] = useState<{ target?: Destination } | null>(null)
@@ -257,6 +259,7 @@ export function Workspace({ session, signOut }: Props) {
   const { snapshot, refreshing, error, refresh, commit } = useCatalog(session, signOut)
   const agents = useAgents(session, signOut)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [inboxOpen, setInboxOpen] = useState<'rail' | 'account'>()
   const [email, setEmail] = useState(session.user.email)
   const [username, setUsername] = useState<Profile | 'edit' | null>(null)
   const canRename = registrationEnabled() && dn7Account(email)
@@ -347,7 +350,13 @@ export function Workspace({ session, signOut }: Props) {
   const access = fileDevice && approved ? files.state.links.get(fileDevice) : undefined
   const activeFiles = files.state.jobs.filter((job) => job.active).length
   const modalOpen =
-    hostKey.dialog || library !== null || accountOpen || dialog !== null || agentModal !== null
+    hostKey.dialog ||
+    library !== null ||
+    accountOpen ||
+    inboxOpen !== undefined ||
+    username !== null ||
+    dialog !== null ||
+    agentModal !== null
   const currentLabel =
     agent?.device_name ??
     target?.item.name ??
@@ -457,6 +466,11 @@ export function Workspace({ session, signOut }: Props) {
           >
             <ArrowDownUp size={19} />
             {activeFiles > 0 && <span aria-hidden="true">{activeFiles}</span>}
+          </IconButton>
+        )}
+        {canRename && (
+          <IconButton label={t('个人收件箱', 'Personal inbox')} action={() => setInboxOpen('rail')}>
+            <Mail size={20} />
           </IconButton>
         )}
         <span className="space" />
@@ -631,6 +645,25 @@ export function Workspace({ session, signOut }: Props) {
           />
         </Suspense>
       )}
+      {inboxOpen && (
+        <Suspense
+          fallback={
+            <div role="status" className="file-opening">
+              <Busy />
+            </div>
+          }
+        >
+          <InboxDialog
+            key={email}
+            session={accountSession}
+            signOut={signOut}
+            dismiss={() => {
+              setInboxOpen(undefined)
+              if (inboxOpen === 'account') setAccountOpen(true)
+            }}
+          />
+        </Suspense>
+      )}
       {username && (
         <Username
           session={session}
@@ -646,6 +679,14 @@ export function Workspace({ session, signOut }: Props) {
       {accountOpen && (
         <Account
           session={accountSession}
+          openInbox={
+            canRename
+              ? () => {
+                  setAccountOpen(false)
+                  setInboxOpen('account')
+                }
+              : undefined
+          }
           manageName={
             canRename
               ? () => {

@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AtSign, ChevronRight, LockKeyhole, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
+import {
+  AtSign,
+  ChevronRight,
+  LockKeyhole,
+  Mail,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react'
 import { ApiProblem, logout, membership } from '../api/client'
 import type { Session, SignOut } from '../api/models'
 import { describe } from '../api/problems'
@@ -132,11 +140,20 @@ interface Props {
   session: Session
   inUse: boolean
   manageName?: () => void
+  openInbox?: () => void
   dismiss: () => void
   verified: (data: Membership) => void
   signOut: SignOut
 }
-export function Account({ session, inUse, dismiss, verified, signOut, manageName }: Props) {
+export function Account({
+  session,
+  inUse,
+  dismiss,
+  verified,
+  signOut,
+  manageName,
+  openInbox,
+}: Props) {
   const { t } = useLocale()
   const [data, setData] = useState<Membership>()
   const [error, setError] = useState<unknown>()
@@ -243,6 +260,18 @@ export function Account({ session, inUse, dismiss, verified, signOut, manageName
         <div>
           <strong>{session.user.email}</strong>
           {data && <span>{display[data.plan]}</span>}
+          {openInbox && (
+            <button
+              type="button"
+              className="account-security link"
+              onClick={openInbox}
+              disabled={busy}
+            >
+              <Mail size={14} />
+              {t('个人收件箱', 'Personal inbox')}
+              <ChevronRight size={14} />
+            </button>
+          )}
           {manageName && (
             <button
               type="button"

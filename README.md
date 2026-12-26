@@ -52,6 +52,22 @@ Historical data remains readable when metering is off. An unavailable history en
 
 The meter compares confirmed high-speed consumption with the current plan only when that plan has a positive allowance. After a downgrade, consumption may exceed the new allowance. The view preserves the full usage figures and flags the excess. When a plan limits speed after the allowance runs out, the comparison shows “Speed limited” without the rate. Missing allowances and overage limits stay unspecified.
 
+## Personal inbox
+
+For a [local inbox on Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/mail.md), sign in with a verified DN7 address and open **Personal inbox** in the sidebar or Account. Add the key to a time-based authenticator, verify a fresh code, then store all ten recovery codes offline. Enter the separate confirmation string within ten minutes. Replacing the set immediately cancels old codes and inbox unlocks.
+
+An unlock applies to the current login for up to ten minutes. **Lock inbox** ends it without signing out. Leaving the tab clears the reader. Returning from an authenticator requires a fresh session check. A second browser must unlock separately.
+
+- Search the sender or subject and filter by local calendar day. **All mail**, **Starred** and **Unread** include the inbox and archive. Spam and trash have their own views.
+- Read plain text in blocks. Attachment names, sizes and quarantine state are visible. No remote content loads. Sending, public email receipt and attachment downloads are disabled.
+- Restore from trash to the previous folder. Permanent removal requires a password, an unused authenticator code and a final confirmation. If the response is lost, use **Check result** for that operation. Retained messages still count towards storage.
+
+Run the private browser tests with a matching Server binary. The ephemeral test adapter handles only synthetic messages.
+
+```sh
+DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:enrollment
+```
+
 ## Account security
 
 Open your initials and choose **Account security**. The current browser login appears separately from other logins, even when membership data is unavailable. Browser and platform labels are estimates. Compare the UTC issue and expiry times and the short ID before deciding. Matching prefixes expand automatically. **Load more logins** reads the next 25 or fewer entries. Refresh from the first page if the list changes or a cursor expires.
