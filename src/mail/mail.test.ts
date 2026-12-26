@@ -186,3 +186,15 @@ it('refuses noncanonical IDs before constructing a path', async () => {
   await expect(api().open('../settings')).rejects.toMatchObject({ code: 'invalid_response' })
   expect(fetch).not.toHaveBeenCalled()
 })
+
+it.each([
+  ['2018-11-04', '2018-11-04T03:00:00Z', 23],
+  ['2018-11-05', '2018-11-05T02:00:00Z', 24],
+  ['2019-02-16', '2019-02-16T02:00:00Z', 25],
+] as const)('uses the actual midnight boundaries on %s in São Paulo', (date, iso, hours) => {
+  vi.stubEnv('TZ', 'America/Sao_Paulo')
+  const since = Date.parse(iso) / 1000
+  const until = since + hours * 3600
+  expect(days(date, date)).toEqual({ since, until })
+  expect(days('', date)?.until).toBe(until)
+})

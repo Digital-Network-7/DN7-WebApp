@@ -179,7 +179,9 @@ export function days(start: string, end: string) {
       date.getDate() !== Number(value.slice(8))
     )
       return NaN
-    if (next) date.setDate(date.getDate() + 1)
+    // A skipped midnight may already have normalized to 01:00. Resolve
+    // tomorrow's midnight independently, including across month ends.
+    if (next) date.setHours(24, 0, 0, 0)
     return date.getTime() / 1000
   }
   const since = day(start, false),
