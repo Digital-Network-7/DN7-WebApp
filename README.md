@@ -10,7 +10,7 @@ Manage Linux hosts from a browser. The workbench connects to [DN7 Server](https:
 
 In [verified local enrollment](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/enrollment.md), choose only the part before `@dn7.cn`, verify an external email, then set a password. **Account → Manage username** shows the yearly allowance, protected address and exact release warning. People with an assigned MiniApp name can skip the first prompt. Hosted registration remains closed.
 
-After a verified username change, the account and inbox use the latest verified address. Returning to this tab can pick up a newer change from another device. A delayed check cannot restore an older address.
+After changing your username on another device, you can keep this tab open. Opening or refreshing your account, inbox, MiniApp connection or auxiliary email checks the current login. If the address changed, the workbench verifies the username and its revision before updating all four views. Returning to this tab also checks for changes. A delayed reply cannot restore an older address.
 
 When registration is unconfirmed, the sign-in page shows the requested email. Enter the password you just chose to check the account. The browser never retries registration or signs in automatically after an uncertain result. An explicitly expired verification grant requires a new email code.
 

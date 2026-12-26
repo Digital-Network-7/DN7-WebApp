@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ApiProblem, request } from '../api/client'
+import { ApiProblem, request, type RefreshAddress } from '../api/client'
 import { requireVerified, sameUser, secondsLeft } from './verified'
 import { stamp } from '../api/clock'
 import type { Session } from '../api/models'
@@ -31,11 +31,15 @@ export function normalizeCode(input: string) {
 }
 
 export { secondsLeft as left }
-export async function loadLink(session: Session, signal?: AbortSignal) {
+export async function loadLink(
+  session: Session,
+  signal?: AbortSignal,
+  refreshAddress?: RefreshAddress,
+) {
   requireVerified(session)
   const result = await request(path, profile, undefined, signal, { ...options, status: 200 })
+  await sameUser(session, signal, refreshAddress)
   if (result.account !== session.user.email) throw new ApiProblem('invalid_response')
-  await sameUser(session, signal)
   return result
 }
 

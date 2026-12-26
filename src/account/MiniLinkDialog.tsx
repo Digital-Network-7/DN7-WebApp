@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CircleCheck, Smartphone } from 'lucide-react'
 import type { Session, SignOut } from '../api/models'
-import { ApiProblem } from '../api/client'
+import { ApiProblem, type RefreshAddress } from '../api/client'
 import { describe } from '../api/problems'
 import { Busy, Dialog, Problem } from '../ui/common'
 import { useLocale, type Translate } from '../ui/locale'
@@ -45,15 +45,17 @@ function explain(error: unknown, t: Translate) {
 
 interface Props {
   session: Session
+  refreshAddress: RefreshAddress
   signOut: SignOut
   dismiss: () => void
 }
-export function MiniLink({ session, signOut, dismiss }: Props) {
+export function MiniLink({ session, signOut, dismiss, refreshAddress }: Props) {
   const { t } = useLocale()
   const { status, pending, seconds, busy, error, start, refresh, close, confirm } = useMiniLink(
     session,
     signOut,
     dismiss,
+    refreshAddress,
   )
   const form = useRef<HTMLFormElement>(null)
   const [reviewed, setReviewed] = useState(false)

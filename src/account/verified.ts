@@ -1,4 +1,4 @@
-import { ApiProblem, registrationEnabled, verifySession } from '../api/client'
+import { ApiProblem, registrationEnabled, verifySession, type RefreshAddress } from '../api/client'
 import { elapsed, stamp } from '../api/clock'
 import type { Session } from '../api/models'
 import { dn7Account } from './names'
@@ -7,8 +7,12 @@ export function requireVerified(session: Session) {
   if (!registrationEnabled() || !dn7Account(session.user.email))
     throw new ApiProblem('registration_closed', 403)
 }
-export async function sameUser(session: Session, signal?: AbortSignal) {
-  const verified = await verifySession(session, signal)
+export async function sameUser(
+  session: Session,
+  signal?: AbortSignal,
+  refreshAddress?: RefreshAddress,
+) {
+  const verified = await verifySession(session, signal, refreshAddress)
   if (verified.user.email !== session.user.email) throw new ApiProblem('address_changed')
 }
 

@@ -169,26 +169,46 @@ export async function catalog(session: Session, signal?: AbortSignal): Promise<C
   return { devices, identities }
 }
 
+export type RefreshAddress = (signal?: AbortSignal) => Promise<void>
+
 // A browser tab can switch accounts while an earlier request is in flight.
-export async function verifySession(session: Session, signal?: AbortSignal) {
+export async function verifySession(
+  session: Session,
+  signal?: AbortSignal,
+  refreshAddress?: RefreshAddress,
+) {
   const verified = await me(signal)
   if (verified.user.id !== session.user.id || verified.csrf_token !== session.csrf_token) {
     throw new ApiProblem('session_changed', 401)
   }
+  // Only selected reads opt in. A changed login must never update a name,
+  // and a plain session response has no revision to publish on its own.
+  if (refreshAddress && verified.user.email !== session.user.email) {
+    signal?.throwIfAborted()
+    await refreshAddress(signal)
+  }
   return verified
 }
-async function readMembership(session: Session, signal?: AbortSignal) {
+async function readMembership(
+  session: Session,
+  signal?: AbortSignal,
+  refreshAddress?: RefreshAddress,
+) {
   const data = await request('account/membership', membershipSchema, undefined, signal, {
     status: 200,
   })
-  const verified = await verifySession(session, signal)
+  const verified = await verifySession(session, signal, refreshAddress)
   if (data.plan !== verified.user.plan) throw new ApiProblem('invalid_response')
   return data
 }
 
-export async function membership(session: Session, signal?: AbortSignal) {
+export async function membership(
+  session: Session,
+  signal?: AbortSignal,
+  refreshAddress?: RefreshAddress,
+) {
   const started = stamp()
-  const data = await readMembership(session, signal)
+  const data = await readMembership(session, signal, refreshAddress)
   const end = (data.period?.ends_at ?? Infinity) * 1000
   // Only a boundary crossed during this read warrants an immediate second
   // snapshot. A client clock ahead of Server must not start a refresh loop.
@@ -196,7 +216,7 @@ export async function membership(session: Session, signal?: AbortSignal) {
   const measured = data.usage && performance.now() - started.mono >= end - data.usage.as_of * 1000
   if (!crossed && !measured) return data
   signal?.throwIfAborted()
-  const current = await readMembership(session, signal)
+  const current = await readMembership(session, signal, refreshAddress)
   if (current.revision < data.revision) throw new ApiProblem('invalid_response')
   return current
 }

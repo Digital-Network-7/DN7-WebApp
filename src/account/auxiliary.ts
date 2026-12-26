@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ApiProblem, request } from '../api/client'
+import { ApiProblem, request, type RefreshAddress } from '../api/client'
 import { stamp } from '../api/clock'
 import type { Session } from '../api/models'
 import { uuid } from '../api/wire'
@@ -58,14 +58,15 @@ function check(s: Session, reply: AuxiliaryStatus) {
   if (reply.account !== s.user.email) throw new ApiProblem('invalid_response')
   return reply
 }
-export async function loadAuxiliary(session: Session, signal?: AbortSignal) {
+export async function loadAuxiliary(
+  session: Session,
+  signal?: AbortSignal,
+  refreshAddress?: RefreshAddress,
+) {
   requireVerified(session)
-  const reply = check(
-    session,
-    await request(root, status, undefined, signal, { ...options, status: 200 }),
-  )
-  await sameUser(session, signal)
-  return reply
+  const reply = await request(root, status, undefined, signal, { ...options, status: 200 })
+  await sameUser(session, signal, refreshAddress)
+  return check(session, reply)
 }
 export async function startAuxiliary(
   session: Session,

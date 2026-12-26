@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiProblem } from '../api/client'
+import { ApiProblem, type RefreshAddress } from '../api/client'
 import type { Session, SignOut } from '../api/models'
 import { describe } from '../api/problems'
 import type { Translate } from '../ui/locale'
@@ -40,7 +40,12 @@ export type Run = <T>(
 ) => void
 
 // Only the most recent, still-mounted view may commit a response. No automatic mutation retries.
-export function useMailTask(session: Session, signOut: SignOut, lock: () => void) {
+export function useMailTask(
+  session: Session,
+  signOut: SignOut,
+  lock: () => void,
+  refreshAddress?: RefreshAddress,
+) {
   const job = useRef<AbortController | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>()
@@ -61,7 +66,7 @@ export function useMailTask(session: Session, signOut: SignOut, lock: () => void
       job.current = request
       setBusy(true)
       setError(undefined)
-      const api = mailApi(session, request.signal)
+      const api = mailApi(session, request.signal, refreshAddress)
       const settle = () => {
         if (job.current !== request || request.signal.aborted) return false
         job.current = null
@@ -91,7 +96,7 @@ export function useMailTask(session: Session, signOut: SignOut, lock: () => void
         },
       )
     },
-    [session, signOut, lock],
+    [session, signOut, lock, refreshAddress],
   )
   return { busy, error, cancel, run }
 }

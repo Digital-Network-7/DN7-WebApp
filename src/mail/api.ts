@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { ApiProblem, registrationEnabled, request, verifySession } from '../api/client'
+import {
+  ApiProblem,
+  registrationEnabled,
+  request,
+  verifySession,
+  type RefreshAddress,
+} from '../api/client'
 import type { Session } from '../api/models'
 import { dn7Account } from '../account/names'
 import { uuid } from '../api/wire'
@@ -20,7 +26,7 @@ function identity(id: string) {
 }
 const post = (data?: unknown, version?: number): Write => ({ method: 'POST', data, version })
 
-export function mailApi(session: Session, signal: AbortSignal) {
+export function mailApi(session: Session, signal: AbortSignal, refreshAddress?: RefreshAddress) {
   async function read<T>(
     path: string,
     schema: z.ZodType<T>,
@@ -38,7 +44,8 @@ export function mailApi(session: Session, signal: AbortSignal) {
       signal,
       { status, limit, errors: true },
     )
-    const actual = await verifySession(session, signal)
+    const check = !mutation && (path === 'account/protection' || path === 'mail')
+    const actual = await verifySession(session, signal, check ? refreshAddress : undefined)
     signal.throwIfAborted()
     if (actual.user.email !== session.user.email) throw new ApiProblem('address_changed', 409)
     return result

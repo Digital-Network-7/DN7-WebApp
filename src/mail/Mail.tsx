@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import { LockKeyhole, ShieldCheck, Inbox } from 'lucide-react'
-import { ApiProblem } from '../api/client'
+import { ApiProblem, type RefreshAddress } from '../api/client'
 import type { Session, SignOut } from '../api/models'
 import { Busy, Dialog, Problem } from '../ui/common'
 import { useLocale } from '../ui/locale'
@@ -14,12 +14,13 @@ import './mail.css'
 
 interface Props {
   session: Session
+  refreshAddress: RefreshAddress
   removal: RemovalState
   signOut: SignOut
   dismiss: () => void
 }
 type State = { status: Status; box?: Overview; at: ReturnType<typeof stamp> }
-export default function Mail({ session, signOut, dismiss, removal }: Props) {
+export default function Mail({ session, signOut, dismiss, removal, refreshAddress }: Props) {
   const { t } = useLocale()
   const [state, setState] = useState<State>()
   const [replace, setReplace] = useState(false)
@@ -28,7 +29,7 @@ export default function Mail({ session, signOut, dismiss, removal }: Props) {
     setState(undefined)
     setReplace(false)
   }, [])
-  const { busy, error, cancel, run } = useMailTask(session, signOut, forget)
+  const { busy, error, cancel, run } = useMailTask(session, signOut, forget, refreshAddress)
   const load = useCallback(() => {
     const at = stamp()
     run(

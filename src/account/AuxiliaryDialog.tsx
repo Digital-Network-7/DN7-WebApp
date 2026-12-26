@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ApiProblem } from '../api/client'
+import { ApiProblem, type RefreshAddress } from '../api/client'
 import { describe } from '../api/problems'
 import type { Session, SignOut } from '../api/models'
 import { Busy, Dialog, Problem } from '../ui/common'
@@ -40,11 +40,16 @@ function explain(error: unknown, t: Translate) {
       return describe(error, t)
   }
 }
-type Props = { session: Session; signOut: SignOut; dismiss: () => void }
-export default function Auxiliary({ session, signOut, dismiss }: Props) {
+type Props = {
+  session: Session
+  signOut: SignOut
+  dismiss: () => void
+  refreshAddress: RefreshAddress
+}
+export default function Auxiliary({ session, signOut, dismiss, refreshAddress }: Props) {
   const { t } = useLocale()
   const { busy, status, proof, seconds, error, cancelled, refresh, cancel, start, submit } =
-    useAuxiliary(session, signOut)
+    useAuxiliary(session, signOut, refreshAddress)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [hidden, setHidden] = useState(() => document.hidden)
   const form = useRef<HTMLFormElement>(null)

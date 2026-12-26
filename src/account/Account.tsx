@@ -9,7 +9,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
-import { ApiProblem, logout, membership } from '../api/client'
+import { ApiProblem, logout, membership, type RefreshAddress } from '../api/client'
 import type { Session, SignOut } from '../api/models'
 import { describe } from '../api/problems'
 import { Busy, Dialog, IconButton, Problem } from '../ui/common'
@@ -139,6 +139,7 @@ function Summary({ data, children }: { data: Membership; children: ReactNode }) 
 
 interface Props {
   session: Session
+  refreshAddress?: RefreshAddress
   inUse: boolean
   manageName?: () => void
   linkMini?: () => void
@@ -150,6 +151,7 @@ interface Props {
 }
 export function Account({
   session,
+  refreshAddress,
   inUse,
   dismiss,
   verified,
@@ -185,7 +187,7 @@ export function Account({
     setLoading(true)
     setError(undefined)
     try {
-      const snapshot = await membership(session, active.signal)
+      const snapshot = await membership(session, active.signal, refreshAddress)
       if (active.signal.aborted) return
       if (snapshot.revision < revision.current) throw new ApiProblem('invalid_response')
       revision.current = snapshot.revision
@@ -200,7 +202,7 @@ export function Account({
       if (request.current === active) request.current = undefined
       if (!active.signal.aborted) setLoading(false)
     }
-  }, [session, verified, signOut])
+  }, [session, verified, signOut, refreshAddress])
   const recheck = useCallback(() => {
     if (!request.current) void refresh()
   }, [refresh])

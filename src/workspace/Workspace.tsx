@@ -308,6 +308,14 @@ export function Workspace({ session, signOut }: Props) {
       email === session.user.email ? session : { ...session, user: { ...session.user, email } },
     [email, session],
   )
+  const refreshAddress = useCallback(
+    async (signal?: AbortSignal) => {
+      const current = await readName(session, signal)
+      signal?.throwIfAborted()
+      if (!acceptName(current)) throw new ApiProblem('version_conflict', 412)
+    },
+    [session, acceptName],
+  )
   useEffect(() => {
     if (!registrationEnabled() || !dn7Account(session.user.email)) return
     let request: AbortController | null = null
@@ -723,6 +731,7 @@ export function Workspace({ session, signOut }: Props) {
         >
           <InboxDialog
             key={email}
+            refreshAddress={refreshAddress}
             removal={{ pending: pendingRemoval, remember: setPendingRemoval }}
             session={accountSession}
             signOut={signOut}
@@ -755,6 +764,7 @@ export function Workspace({ session, signOut }: Props) {
         >
           <Auxiliary
             key={email}
+            refreshAddress={refreshAddress}
             session={accountSession}
             signOut={signOut}
             dismiss={() => {
@@ -767,6 +777,7 @@ export function Workspace({ session, signOut }: Props) {
       {miniOpen && (
         <MiniLink
           key={email}
+          refreshAddress={refreshAddress}
           session={accountSession}
           signOut={signOut}
           dismiss={() => {
@@ -777,6 +788,7 @@ export function Workspace({ session, signOut }: Props) {
       )}
       {accountOpen && (
         <Account
+          refreshAddress={canRename ? refreshAddress : undefined}
           auxiliary={
             canRename
               ? () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Session, SignOut } from '../api/models'
-import { ApiProblem } from '../api/client'
+import { ApiProblem, type RefreshAddress } from '../api/client'
 import {
   cancelAuxiliary,
   loadAuxiliary,
@@ -11,7 +11,7 @@ import {
 } from './auxiliary'
 import { secondsLeft } from './verified'
 
-export function useAuxiliary(session: Session, signOut: SignOut) {
+export function useAuxiliary(session: Session, signOut: SignOut, refreshAddress: RefreshAddress) {
   const [status, setStatus] = useState<AuxiliaryStatus>()
   const [proof, setProof] = useState<Proof>()
   const [seconds, setSeconds] = useState(0)
@@ -43,15 +43,18 @@ export function useAuxiliary(session: Session, signOut: SignOut) {
     [signOut],
   )
   const read = useCallback(
-    async (signal: AbortSignal) => {
+    async (signal: AbortSignal, check?: RefreshAddress) => {
       setStatus(undefined)
       setProof(undefined)
-      const reply = await loadAuxiliary(session, signal)
+      const reply = await loadAuxiliary(session, signal, check)
       if (!signal.aborted) setStatus(reply)
     },
     [session],
   )
-  const refresh = useCallback(() => run(read), [run, read])
+  const refresh = useCallback(
+    () => run((signal) => read(signal, refreshAddress)),
+    [run, read, refreshAddress],
+  )
   useEffect(() => {
     void refresh()
     return () => {

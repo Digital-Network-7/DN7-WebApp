@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiProblem } from '../api/client'
+import { ApiProblem, type RefreshAddress } from '../api/client'
 import type { Session, SignOut } from '../api/models'
 import {
   cancelLink,
@@ -11,7 +11,12 @@ import {
   type Status,
 } from './miniLink'
 
-export function useMiniLink(session: Session, signOut: SignOut, dismiss: () => void) {
+export function useMiniLink(
+  session: Session,
+  signOut: SignOut,
+  dismiss: () => void,
+  refreshAddress: RefreshAddress,
+) {
   const [status, setStatus] = useState<Status>()
   const [pending, setPending] = useState<Pending>()
   const [seconds, setSeconds] = useState(0)
@@ -46,10 +51,11 @@ export function useMiniLink(session: Session, signOut: SignOut, dismiss: () => v
   const refresh = useCallback(
     () =>
       run(async (signal) => {
-        const next = await loadLink(session, signal)
+        setStatus(undefined)
+        const next = await loadLink(session, signal, refreshAddress)
         if (!signal.aborted) setStatus(next)
       }),
-    [session, run],
+    [session, run, refreshAddress],
   )
   useEffect(() => {
     void refresh()
