@@ -52,6 +52,12 @@ Historical data remains readable when metering is off. An unavailable history en
 
 The meter compares confirmed high-speed consumption with the current plan only when that plan has a positive allowance. After a downgrade, consumption may exceed the new allowance. The view preserves the full usage figures and flags the excess. When a plan limits speed after the allowance runs out, the comparison shows “Speed limited” without the rate. Missing allowances and overage limits stay unspecified.
 
+## Private networks
+
+Use the network icon in the local workspace for [private network configuration](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/networks.md). Choose a fixed region at creation. Free allows one mainland network. Pro and Ultra allow two and five across both regions. The network limit is independent of device count.
+
+Check expiry notices and use **Retention order** to preview immediate changes and the effect of a downgrade. The Server checks the region before applying the chosen order. Frozen configurations are retained without using a slot. If another tab changes a network or a write cannot be confirmed, refresh before trying again. The hosted API has no network editor. Device admission and traffic forwarding are still disabled.
+
 ## Personal inbox
 
 For a [local inbox on Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/mail.md), sign in with a verified DN7 address and open **Personal inbox** in the sidebar or Account. Add the key to a time-based authenticator, verify a fresh code, then store all ten recovery codes offline. Enter the separate confirmation string within ten minutes. Replacing the set immediately cancels old codes and inbox unlocks.

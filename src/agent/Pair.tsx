@@ -23,19 +23,29 @@ export function ChooseMethod({
   return (
     <Dialog title={t('添加设备', 'Add device')} dismiss={dismiss}>
       <div className="methods">
-        <button onClick={ssh}>
-          <Server size={20} />
-          <span>
-            <strong>{t('SSH 主机', 'SSH host')}</strong>
-            <small>{t('填写地址、端口和身份。', 'Enter the host, port and identity.')}</small>
-          </span>
-          <ArrowRight size={16} />
-        </button>
         <button onClick={agent}>
           <Monitor size={20} />
           <span>
             <strong>{t('Agent 设备', 'Agent device')}</strong>
-            <small>{t('配对已安装 DN7 Agent 的设备。', 'Pair a device running DN7 Agent.')}</small>
+            <small>
+              {t(
+                '推荐 · 配对设备并查看 Agent 上报的运行指标。',
+                'Recommended · Pair a device to view Agent metrics.',
+              )}
+            </small>
+          </span>
+          <ArrowRight size={16} />
+        </button>
+        <button onClick={ssh}>
+          <Server size={20} />
+          <span>
+            <strong>{t('SSH 主机', 'SSH host')}</strong>
+            <small>
+              {t(
+                '按需使用终端和 SFTP，不采集性能指标。',
+                'On-demand terminal and SFTP without background monitoring.',
+              )}
+            </small>
           </span>
           <ArrowRight size={16} />
         </button>

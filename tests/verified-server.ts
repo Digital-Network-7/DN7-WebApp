@@ -6,6 +6,7 @@ import { once } from 'node:events'
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 export async function verifiedServer() {
   const binary = process.env.DN7_LIVE_SERVER
@@ -109,6 +110,21 @@ export async function verifiedServer() {
   }
   return {
     close,
+    // Only the database in this disposable lab. Public HTTP has no plan setter.
+    term(email: string, plan: 'pro' | 'ultra', leftSeconds: number) {
+      const db = new DatabaseSync(join(root, 'db', 'control.sqlite3'), { open: true })
+      try {
+        db.exec('PRAGMA busy_timeout=5000')
+        const changed = db
+          .prepare(
+            `UPDATE accounts SET plan=?,membership_revision=membership_revision+1,membership_started_at=unixepoch()-100,membership_ends_at=unixepoch()+? WHERE email=?`,
+          )
+          .run(plan, leftSeconds, email)
+        if (changed.changes !== 1) throw Error('Fixture user missing')
+      } finally {
+        db.close()
+      }
+    },
     async deliver(recipient: string, subject: string, text: string, withAttachment = false) {
       const delivery_id = randomUUID()
       const lease = await inbound({ operation: 'resolve', recipient, delivery_id })

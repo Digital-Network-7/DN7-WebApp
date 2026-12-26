@@ -1,0 +1,236 @@
+dialog.net-dialog {
+  width: min(552px, calc(100vw - 26px));
+}
+.net-content {
+  padding: 12px 22px 22px;
+  overflow-wrap: anywhere;
+}
+.net-content .problem {
+  margin: 6px 0 14px;
+}
+.net-editor,
+.net-form {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding: 0;
+}
+.net-toolbar,
+.net-toolbar [role='status'],
+.net-balance,
+.net-actions,
+.net-movers,
+.net-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.net-toolbar {
+  justify-content: space-between;
+  color: var(--sub);
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.net-toolbar [role='status'] {
+  gap: 6px;
+}
+.net-balance {
+  background: var(--back);
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  justify-content: space-between;
+  padding: 14px 16px;
+  flex-wrap: wrap;
+}
+.net-balance strong {
+  font-weight: 640;
+  font-size: 18px;
+}
+.net-balance small,
+.net-regions small,
+.net-name small {
+  display: block;
+  color: var(--sub);
+  font-weight: 400;
+  font-size: 12px;
+}
+.net-count {
+  display: grid;
+  text-align: right;
+  gap: 1px;
+}
+.net-count span {
+  color: var(--dim);
+  font-size: 12px;
+}
+.net-count b {
+  color: var(--blue);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.net-notice {
+  display: grid;
+  gap: 3px;
+  border-radius: 8px;
+  background: #362918;
+  color: #f6d29c;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.net-blank {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  text-align: center;
+  border: 1px dashed var(--stroke);
+  border-radius: 10px;
+  padding: 26px 14px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.net-blank strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.net-blank svg {
+  color: var(--blue);
+  margin-bottom: 5px;
+}
+.net-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.net-actions .link {
+  font-size: 13px;
+  padding: 8px 0;
+}
+.net-actions .primary,
+.net-actions .danger,
+.net-actions .secondary {
+  min-height: 40px;
+  white-space: normal;
+}
+.net-list {
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+.net-list li {
+  background: var(--back);
+  border-radius: 9px;
+  padding: 12px;
+  min-width: 0;
+}
+.net-rank {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+  min-width: 12px;
+  text-align: center;
+}
+.net-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.net-name > span {
+  color: var(--sub);
+  font-size: 12px;
+}
+.net-dot {
+  padding: 0 5px;
+}
+.net-name .net-valid {
+  color: var(--green);
+}
+.net-name .net-alert {
+  color: #f6cc98;
+}
+.net-form legend {
+  color: var(--sub);
+  font-size: 13px;
+  margin-bottom: 7px;
+  padding: 0;
+}
+.net-regions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+  gap: 9px;
+}
+.net-regions label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  background: var(--back);
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  padding: 12px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.net-regions label[data-checked='true'] {
+  border-color: var(--blue);
+  background: var(--tint);
+}
+.net-regions input {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--blue);
+}
+.net-regions label:has(input:disabled) {
+  cursor: default;
+  color: var(--sub);
+}
+.net-regions label:has(input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.net-regions small {
+  margin-top: 3px;
+}
+.net-movers {
+  gap: 1px;
+}
+.net-confirm {
+  color: var(--sub);
+}
+.net-confirm strong {
+  color: var(--ink);
+}
+@media (max-width: 500px) {
+  .net-content {
+    padding: 10px 14px 15px;
+  }
+  .net-balance {
+    padding: 12px;
+  }
+  .net-count {
+    text-align: left;
+  }
+  .net-regions {
+    grid-template-columns: 1fr;
+  }
+  .net-list li {
+    gap: 6px;
+    padding: 10px 7px;
+  }
+  .net-actions .space {
+    display: none;
+  }
+  .net-actions .link {
+    width: 100%;
+  }
+  .net-actions .primary,
+  .net-actions .secondary,
+  .net-actions .danger {
+    flex: auto;
+  }
+}

@@ -31,6 +31,7 @@ import {
   ArrowDownUp,
   KeyRound,
   Mail,
+  Network,
   PanelLeft,
   PanelLeftClose,
   Plus,
@@ -251,6 +252,7 @@ function Empty({ category, create }: { category: Category; create: () => void })
   )
 }
 
+const NetworkDialog = lazy(() => import('../networks/Networks'))
 const InboxDialog = lazy(() => import('../mail/Mail'))
 const SnippetDialog = lazy(() => import('../snippets/SnippetDialog'))
 export function Workspace({ session, signOut }: Props) {
@@ -259,6 +261,7 @@ export function Workspace({ session, signOut }: Props) {
   const { snapshot, refreshing, error, refresh, commit } = useCatalog(session, signOut)
   const agents = useAgents(session, signOut)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [networksOpen, setNetworksOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState<'rail' | 'account'>()
   const [email, setEmail] = useState(session.user.email)
   const [username, setUsername] = useState<Profile | 'edit' | null>(null)
@@ -353,6 +356,7 @@ export function Workspace({ session, signOut }: Props) {
     hostKey.dialog ||
     library !== null ||
     accountOpen ||
+    networksOpen ||
     inboxOpen !== undefined ||
     username !== null ||
     dialog !== null ||
@@ -443,6 +447,14 @@ export function Workspace({ session, signOut }: Props) {
         >
           <Server size={20} />
         </IconButton>
+        {registrationEnabled() && (
+          <IconButton
+            label={t('私有网络', 'Private networks')}
+            action={() => setNetworksOpen(true)}
+          >
+            <Network size={20} />
+          </IconButton>
+        )}
         <IconButton
           label={t('身份', 'Identities')}
           current={!isDevice}
@@ -642,6 +654,21 @@ export function Workspace({ session, signOut }: Props) {
             target={library.target?.tab === tabs.active ? library.target : undefined}
             dismiss={() => setLibrary(null)}
             signOut={signOut}
+          />
+        </Suspense>
+      )}
+      {networksOpen && (
+        <Suspense
+          fallback={
+            <div role="status" className="file-opening">
+              <Busy />
+            </div>
+          }
+        >
+          <NetworkDialog
+            session={accountSession}
+            signOut={signOut}
+            dismiss={() => setNetworksOpen(false)}
           />
         </Suspense>
       )}
