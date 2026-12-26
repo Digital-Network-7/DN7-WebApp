@@ -244,7 +244,7 @@ Override `DN7_INTEGRATED_FIXTURE` to select a different location for Relay's `to
 
 ## Test multiple terminal tabs
 
-Use the same workspace fixture and environment variables, including file support for the narrow toolbar test. Run `npm run e2e:tabs` and repeat with `DN7_BROWSER=firefox` and NSS configured as below. The [test](tools/verify-tabs.mjs) verifies cumulative acknowledgments while one session produces 1 MiB in the background, UTF-8 and touch controls in the foreground, keyboard-sized viewports, canceled reconnects, independent grants and revocation. It keeps counters in memory and discards payloads.
+Use the same workspace fixture and environment variables, including file support for the narrow toolbar test. Set `DN7_TEST_IDLE=1` to keep the first real SSH session idle for one minute and check that the browser answers Relay probes without reconnecting or consuming payload credit. Run `npm run e2e:tabs` and repeat with `DN7_BROWSER=firefox` and NSS configured as below. The [test](tools/verify-tabs.mjs) verifies cumulative acknowledgments while one session produces 1 MiB in the background, UTF-8 and touch controls in the foreground, keyboard-sized viewports, canceled reconnects, independent grants and revocation. It keeps counters in memory and discards payloads.
 
 ## Test an explicit paste
 

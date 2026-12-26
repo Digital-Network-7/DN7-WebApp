@@ -244,7 +244,7 @@ DN7_RELAY_BIN_DIR=../DN7-Relay/target/debug npm run e2e:workspace
 
 ## 验证多标签终端
 
-使用同一工作台联调环境和环境变量，准备文件服务以核验窄屏工具栏。执行 `npm run e2e:tabs`，按下文配置 NSS 后再加上 `DN7_BROWSER=firefox` 复测。[测试脚本](tools/verify-tabs.mjs)覆盖后台 1 MiB 连续输出与累计回执、前台中文输入与触控按键、模拟键盘占用空间的窄视口、取消重连、独立授权和撤销。测试仅在内存保留计数，丢弃载荷内容。
+使用同一工作台联调环境和环境变量，准备文件服务以核验窄屏工具栏。设置 `DN7_TEST_IDLE=1` 可让首条真实 SSH 会话空闲一分钟，检查浏览器响应 Relay 探测期间连接不重建、业务字节不增加。执行 `npm run e2e:tabs`，按下文配置 NSS 后再加上 `DN7_BROWSER=firefox` 复测。[测试脚本](tools/verify-tabs.mjs)覆盖后台 1 MiB 连续输出与累计回执、前台中文输入与触控按键、模拟键盘占用空间的窄视口、取消重连、独立授权和撤销。测试仅在内存保留计数，丢弃载荷内容。
 
 ## 验证粘贴确认
 

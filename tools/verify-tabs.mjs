@@ -92,6 +92,16 @@ async function exercise(page, account) {
     if (i > 0) await click('查看所选条目 OpenSSH PTY')
     await click('连接')
     await ready()
+    if (i === 0 && process.env.DN7_TEST_IDLE === '1') {
+      // Native control frames must survive an entire Relay probe deadline.
+      await expect.poll(() => streams[0].out === streams[0].ack).toBe(true)
+      const before = { ...streams[0] }
+      await new Promise((resolve) => setTimeout(resolve, 60_000))
+      await ready()
+      expect(creates).toBe(1)
+      expect(streams).toEqual([before])
+      process.stdout.write('Verified a minute of idle SSH without reconnect or extra payload\n')
+    }
     await run('help')
     await expect(rows).toContainText('stty size | unicode')
   }
