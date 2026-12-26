@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import corpus from '../../tests/transfer-v1.json'
 import { catalog, grant, id, ids, origin, report, target } from '../../tests/file-helpers'
-import { decode, decodeList, ProtocolFault } from '../api/wire'
+import { decode, ProtocolFault } from '../api/wire'
 import {
   allowedOrigins,
   appendPath,
@@ -9,8 +9,8 @@ import {
   checkStatus,
   create,
   destination,
+  decodeListing,
   issued,
-  listing,
   status,
   targets,
   validPath,
@@ -25,7 +25,7 @@ it.each(corpus.cases)('Core V1 $kind $name', ({ kind, role, raw }) => {
       case 'issued':
         return decode(raw, issued)
       case 'listing':
-        return decodeList(raw, listing)
+        return decodeListing(raw)
       case 'status':
         return decode(raw, status)
       default:
@@ -50,7 +50,7 @@ it('retains literal names and bounds by UTF-8 bytes, never by locale', () => {
 it('rejects duplicate keys even inside a directory entry', () => {
   const raw =
     '{"transfer_id":"' + id + '","entries":[{"kind":"directory","name":"a","n\\u0061me":"b"}]}'
-  expect(() => decodeList(raw, listing)).toThrow(ProtocolFault)
+  expect(() => decodeListing(raw)).toThrow(ProtocolFault)
 })
 it.each([
   '',
@@ -122,4 +122,18 @@ it('enforces IDNA before trusting any native URL implementation', () => {
   expect(validFileHost('host.123')).toBe(false)
   expect(validFileHost('[::ffff:0:1:2]')).toBe(true)
   expect(validFileHost('[::ffff:c000:201]')).toBe(false)
+})
+
+it('bounds raw directory objects separately from the complete UTF-8 listing', () => {
+  const entry = JSON.stringify({ name: '目录{中}"', kind: 'directory' })
+  const pad = ' '.repeat(16384 - new TextEncoder().encode(entry).length)
+  const prefix = '{"entries":[ {"name":"other","kind":"link"}, '
+  const suffix = ' ],"transfer_id":"' + id + '"}'
+  const raw = prefix + entry.slice(0, -1) + pad + '}' + suffix
+  const whole = raw + ' '.repeat(262144 - new TextEncoder().encode(raw).length)
+  expect(decodeListing(whole).entries).toHaveLength(2)
+  expect(() => decodeListing(whole + ' ')).toThrow(ProtocolFault)
+  expect(() => decodeListing(prefix + entry.slice(0, -1) + pad + ' }' + suffix)).toThrow(
+    ProtocolFault,
+  )
 })

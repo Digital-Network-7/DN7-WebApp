@@ -1,7 +1,16 @@
 import { sessionHost } from '../api/origins'
 import { dnsName } from '../api/hostname'
 import { z } from 'zod'
-import { decimal, encoder, ensure, scalar, timestamp, uuid } from '../api/wire'
+import {
+  decimal,
+  decodeList,
+  encoder,
+  ensure,
+  MESSAGE_BYTES,
+  scalar,
+  timestamp,
+  uuid,
+} from '../api/wire'
 import type { Catalog } from '../api/models'
 
 export const chunkBytes = 64 * 1024
@@ -125,6 +134,23 @@ export const listing = z
       .max(1024),
   })
   .refine((data) => new Set(data.entries.map((entry) => entry.name)).size === data.entries.length)
+export function decodeListing(raw: string) {
+  const data = decodeList(raw, listing)
+  // The validated shape contains a root object and flat entry objects.
+  // Measure the original entry tokens, including escapes and inner space.
+  // JSON.stringify would lose both. Braces inside strings are ordinary names.
+  let depth = 0
+  let start = 0
+  for (const token of raw.matchAll(/"(?:[^"\\]|\\.)*"|[{}]/g)) {
+    if (token[0] === '{') {
+      if (++depth === 2) start = token.index
+    } else if (token[0] === '}' && --depth === 1) {
+      ensure(encoder.encode(raw.slice(start, token.index + 1)).length <= MESSAGE_BYTES)
+    }
+  }
+  return data
+}
+
 export type Entry = z.infer<typeof listing>['entries'][number]
 
 export const status = z

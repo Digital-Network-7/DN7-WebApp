@@ -8,7 +8,7 @@ import {
   create,
   destination,
   issued,
-  listing,
+  decodeListing,
   status,
   type Create,
   type Issued,
@@ -138,7 +138,7 @@ export async function dataRequest(
       ensure(record.transfer_id === grant.transfer_id && record.operation === 'upload')
       return { kind: 'upload' as const, record }
     }
-    const result = decodeList(await readJSON(response, LIST_BYTES), listing)
+    const result = decodeListing(await readJSON(response, LIST_BYTES))
     ensure(result.transfer_id === grant.transfer_id)
     return { kind: 'list' as const, entries: result.entries }
   } catch {
