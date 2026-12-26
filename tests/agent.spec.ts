@@ -580,10 +580,15 @@ for (const action of ['revoke', 'removed elsewhere', 'all removed', 'first page 
       await expect(page.getByRole('main')).toContainText('无法获取 Agent 最新状态')
       await expect(button(page, '撤销绑定')).toBeDisabled()
       await expect(button(page, '返回首批')).toBeEnabled()
+      await click(page, '返回首批')
+      await expect(button(page, '刷新列表')).toBeEnabled()
+      await expect(empty).toHaveCount(0)
+      await expect(button(page, '返回首批')).toBeEnabled()
+      await expect(page.getByRole('main')).toContainText('无法获取 Agent 最新状态')
       api.stale = false
       await click(page, '刷新列表')
       await expect(button(page, '刷新列表')).toBeEnabled()
-      expect(paths).toEqual([after, 'devices', after, 'devices'])
+      expect(paths).toEqual([after, 'devices', 'devices', after, 'devices'])
     }
     if (first.length) {
       await expect(page.getByText('Offline rack 128', { exact: true })).toHaveCount(1)
@@ -597,6 +602,146 @@ for (const action of ['revoke', 'removed elsewhere', 'all removed', 'first page 
     await expect(button(page, '刷新列表')).toBeEnabled()
     expect(paths).toEqual(['devices'])
   })
+}
+
+test('an older server with no Agent directory still supports an empty SSH workspace', async ({
+  page,
+}) => {
+  await fixture(page)
+  await page.route('**/agent/devices', (route) =>
+    route.fulfill({ status: 404, json: { error: { code: 'not_found' } } }),
+  )
+  await page.reload()
+  await expect(button(page, '刷新列表')).toBeEnabled()
+  await expect(page.getByRole('heading', { name: '添加第一台设备' })).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText('无法获取 Agent 最新状态')
+  await click(page, '添加设备')
+  await expect(page.getByRole('dialog')).not.toContainText('Agent 设备')
+})
+
+test('confirmed revocation clears the installation while the directory is slow or unavailable', async ({
+  page,
+}) => {
+  const api = await fixture(page, [old])
+  api.routes = [{ ...referenceOf(old), ready: true }]
+  await click(page, '刷新列表')
+  const main = page.getByRole('main')
+  await expect(main).toContainText('待命已确认')
+  await monitor(page, snapshot(old))
+  await click(page, '历史与告警')
+  await expect(main).toContainText('根磁盘使用率过高')
+  await click(page, '撤销绑定')
+  let delayed: Route | undefined
+  await page.route(
+    '**/agent/devices',
+    (route) => {
+      delayed = route
+    },
+    { times: 1 },
+  )
+  await click(page, '确认撤销')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect.poll(() => !!delayed).toBe(true)
+  const retired = async () => {
+    await expect(page.getByText(old.device_name, { exact: true })).toHaveCount(0)
+    await expect(main).not.toContainText(old.agent_id)
+    await expect(main).not.toContainText('已绑定')
+    await expect(main).not.toContainText('待命已确认')
+    await expect(main).not.toContainText('6.25%')
+    await expect(page.locator('.presence.online, .monitor-panel')).toHaveCount(0)
+    await expect(button(page, '更换安装')).toHaveCount(0)
+    await expect(button(page, '撤销绑定')).toHaveCount(0)
+    await expect(page.getByText('暂无设备')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '添加第一台设备' })).toHaveCount(0)
+    await expect(page.locator('.browser .count')).not.toHaveText('0')
+  }
+  await retired()
+  await delayed!.fulfill({ json: { enabled: true, items: [old] } })
+  await expect(main).toContainText('无法获取 Agent 最新状态')
+  await retired()
+  await page.route(
+    '**/agent/devices',
+    (route) => route.fulfill({ status: 404, json: { error: { code: 'not_found' } } }),
+    { times: 1 },
+  )
+  await click(page, '刷新列表')
+  await expect(button(page, '刷新列表')).toBeEnabled()
+  await expect(main).toContainText('无法获取 Agent 最新状态')
+  await retired()
+  api.items = [{ ...next, device_name: pending.device_name, online: true }]
+  await click(page, '刷新列表')
+  await expect(main).toContainText(next.agent_id)
+  await expect(main).not.toContainText('待命已确认')
+  await expect(button(page, '历史与告警')).toHaveAttribute('aria-expanded', 'false')
+  await expect(button(page, '撤销绑定')).toBeEnabled()
+  expect(api.posts.map((post) => post.type)).toEqual(['agent.revoke'])
+})
+
+test('confirmed revocation preserves the other installation without focusing its revoke control', async ({
+  page,
+}) => {
+  const other = {
+    device_id: randomUUID(),
+    agent_id: randomUUID(),
+    device_name: 'Other',
+    online: false,
+  }
+  await fixture(page, [old, other])
+  await click(page, '撤销绑定')
+  let delayed: Route | undefined
+  await page.route(
+    '**/agent/devices',
+    (route) => {
+      delayed = route
+    },
+    { times: 1 },
+  )
+  await click(page, '确认撤销')
+  await expect.poll(() => !!delayed).toBe(true)
+  const main = page.getByRole('main')
+  await expect(main).toContainText(other.agent_id)
+  await expect(main).not.toContainText(old.agent_id)
+  await expect(button(page, '撤销绑定')).not.toBeFocused()
+  await delayed!.fulfill({ json: { enabled: true, items: [other] } })
+  await expect(button(page, '刷新列表')).toBeEnabled()
+  await expect(main).toContainText(other.agent_id)
+  await expect(button(page, '撤销绑定')).toBeEnabled()
+  // Retiring a second installation must not allow a stale copy of the first.
+  await click(page, '撤销绑定')
+  await page.route(
+    '**/agent/devices',
+    (route) => route.fulfill({ json: { enabled: true, items: [old] } }),
+    { times: 1 },
+  )
+  await click(page, '确认撤销')
+  await expect(main).toContainText('无法获取 Agent 最新状态')
+  await expect(main).not.toContainText(old.agent_id)
+  await expect(main).not.toContainText(other.agent_id)
+  await expect(button(page, '撤销绑定')).toHaveCount(0)
+})
+
+for (const failure of ['lost', 'substituted']) {
+  test(
+    failure + ' revocation reply leaves the binding for an explicit read without replay',
+    async ({ page }) => {
+      await fixture(page, [old])
+      let posts = 0
+      await page.route('**/agent/revoke', (route) => {
+        posts++
+        return failure === 'lost' ? route.abort() : reply(route, 'agent.revoke_confirmed', next)
+      })
+      await click(page, '撤销绑定')
+      await click(page, '确认撤销')
+      const dialog = page.getByRole('dialog')
+      await expect(dialog).toContainText('操作结果尚未确认')
+      await expect(page.getByRole('main', { includeHidden: true })).toContainText(old.agent_id)
+      await dialog.getByRole('button', { name: '刷新列表' }).click()
+      await expect(button(page, '刷新列表')).toBeEnabled()
+      await expect(page.getByRole('main')).toContainText(old.agent_id)
+      await expect(button(page, '撤销绑定')).toBeEnabled()
+      expect(posts).toBe(1)
+    },
+  )
 }
 
 test('confirmed replacement retires the old installation before the directory returns', async ({

@@ -225,8 +225,8 @@ export function AgentDialog({
     setError(null)
     try {
       if (action.kind === 'revoke') {
-        await owner.revoke(action.item)
-        if (alive.current) complete()
+        const revoked = await owner.revoke(action.item)
+        if (alive.current) complete({ revoked })
       } else if (preview) {
         const binding = await owner.confirm(preview)
         if (alive.current)

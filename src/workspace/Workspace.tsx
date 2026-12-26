@@ -10,7 +10,7 @@ import { Username } from '../account/Username'
 import { address, dn7Account, readName, type Profile } from '../account/names'
 import { ApiProblem, registrationEnabled } from '../api/client'
 import { useFiles } from '../transfer/useFiles'
-import { useAgents, type Confirmation, type ListedAgent } from '../agent/useAgents'
+import { installation, useAgents, type Confirmation, type ListedAgent } from '../agent/useAgents'
 import { AgentDialog, ChooseMethod, type AgentAction } from '../agent/Pair'
 import { AgentDetails, AgentRows } from '../agent/Device'
 import { useTabs, TabList, Terminals } from '../terminal/Tabs'
@@ -71,6 +71,7 @@ function Browser({
   records,
   agents,
   agentPager,
+  checkingEmpty,
   agentId,
   selectAgent,
   stale,
@@ -85,6 +86,7 @@ function Browser({
   records: Catalog
   agents: ListedAgent[]
   agentPager: ReturnType<typeof useAgents>['pager']
+  checkingEmpty: boolean
   agentId?: string
   selectAgent: (id: string) => void
   stale: boolean
@@ -122,7 +124,7 @@ function Browser({
     <aside className="browser" aria-label={title}>
       <header>
         <h2>{title}</h2>
-        <span className="count">{count}</span>
+        <span className="count">{checkingEmpty ? '—' : count}</span>
         <span className="space" />
         <IconButton label={add} className="add" disabled={disabled} action={create}>
           <Plus size={20} />
@@ -169,7 +171,7 @@ function Browser({
         </nav>
       )}
       <div className="browser-list">
-        {!disabled && !count && (
+        {!disabled && !count && !checkingEmpty && (
           <p className="list-message">
             {isDevice ? t('暂无设备', 'No devices yet') : t('暂无身份', 'No identities yet')}
           </p>
@@ -353,6 +355,7 @@ export function Workspace({ session, signOut }: Props) {
   const search = useRef<HTMLInputElement>(null)
   const isDevice = category === 'devices'
   const d = records.devices.find((d) => d.id === selected.devices) ?? records.devices[0]
+  const checkingEmpty = isDevice && !d && !!agents.snapshot.checkingEmpty
   const agent = isDevice
     ? (agents.snapshot.items.find((item) => item.device_id === agentId) ??
       (!d ? agents.snapshot.items[0] : undefined))
@@ -455,7 +458,7 @@ export function Workspace({ session, signOut }: Props) {
   }
   function agentComplete(confirmed?: Confirmation) {
     setAgentModal(null)
-    if (confirmed) selectAgent(confirmed.binding.device_id)
+    if (confirmed && 'binding' in confirmed) selectAgent(confirmed.binding.device_id)
     void agents.refresh(confirmed)
   }
   function navigate(record: Selection) {
@@ -548,6 +551,7 @@ export function Workspace({ session, signOut }: Props) {
           records={records}
           agents={agents.snapshot.items}
           agentPager={agents.pager}
+          checkingEmpty={checkingEmpty}
           agentId={agent?.device_id}
           selectAgent={selectAgent}
           stale={agents.stale}
@@ -629,6 +633,7 @@ export function Workspace({ session, signOut }: Props) {
         />
         {tabs.active ? null : agent ? (
           <AgentDetails
+            key={installation(agent)}
             session={session}
             signOut={signOut}
             standby={agents.standby}
@@ -651,6 +656,16 @@ export function Workspace({ session, signOut }: Props) {
                 : undefined
             }
           />
+        ) : checkingEmpty ? (
+          <div className="loading" role="status">
+            {agents.busy ? <Busy /> : null}
+            {agents.busy
+              ? t('已撤销绑定，正在核对设备列表…', 'Binding revoked. Checking the device list…')
+              : t(
+                  '已撤销绑定。请刷新列表核对其余设备。',
+                  'Binding revoked. Refresh the list to check for other devices.',
+                )}
+          </div>
         ) : snapshot ? (
           <Empty category={category} create={create} />
         ) : refreshing ? (

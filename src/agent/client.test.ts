@@ -60,7 +60,7 @@ describe('Agent owner operations', () => {
     reply('agent.revoke_confirmed', current)
     const grant = await owner.preview('03456789', prior)
     const result = await owner.confirm(grant)
-    await owner.revoke(available)
+    await expect(owner.revoke(available)).resolves.toEqual(current)
     expect(result).toEqual(current)
     const messages = http.mock.calls.map(([url, init], i) => {
       expect(url).toBe('/api/v1/agent/' + ['pairing/preview', 'pairing/confirm', 'revoke'][i])

@@ -214,5 +214,6 @@ export class Owner {
       payload: referenceOf(agent),
     })
     ensure(result.type === 'agent.revoke_confirmed')
+    return result.payload
   }
 }
