@@ -126,6 +126,8 @@ V1 acknowledges output only. SSH writes can still stall after the browser buffer
 
 The [terminal](tests/contract-v1.json), [Agent](tests/agent-v1.json), [file task](tests/transfer-v1.json) and [host key](tests/host-keys-v1.json) fixtures preserve the original JSON text, including malformed examples. Run `npm run sync:core -- ../DN7-Core` to regenerate them from the exact commit verified by the [sync script](scripts/sync-core.mjs).
 
+Opening or selecting a terminal normally focuses it. If you switch to search or another local control while connecting or reconnecting, your typing stays there when SSH becomes ready. Click the terminal surface to return to remote input.
+
 Repeated connections receive distinct tab numbers. On a narrow screen, the active session stays visible in a separate, scrollable tab row. A touch bar provides Escape, Tab, arrows and Ctrl+C after the terminal is ready.
 
 After a normal exit or interruption, **Reconnect** checks the original device and identity versions against fresh permissions and rechecks the signed-in account. Switching away during this check cancels the request. Success opens a new tab with its own grant and empty input history. The earlier terminal remains available for reading. Revoked, denied, uncertain or mismatched connections cannot use this shortcut.

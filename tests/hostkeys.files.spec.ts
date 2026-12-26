@@ -299,6 +299,126 @@ test('a stale identity or an unexpected response cannot grant access', async ({ 
   expect(state.writes).toBe(0)
 })
 
+async function delayedTerminal(page: Page) {
+  await fixture(page, sample('trusted'))
+  const url = 'wss://terminal.example.invalid:17443/ws/v1/terminal'
+  const input: string[] = []
+  const sessions: { ready: () => void; exit: () => void }[] = []
+  let size: { cols: number; rows: number }
+  await page.route('**/api/v1/sessions', (route) => {
+    size = route.request().postDataJSON().terminal
+    return route.fulfill({
+      status: 201,
+      json: {
+        session_id: sessions.length ? ids.device_id : alternate,
+        ticket: 'synthetic-grant',
+        relay_url: url,
+        expires_at: new Date(Date.now() + 30000).toISOString(),
+      },
+    })
+  })
+  await page.routeWebSocket(url, (route) => {
+    route.onMessage((data) => {
+      if (typeof data !== 'string') {
+        input.push(data.toString())
+        return
+      }
+      const message = JSON.parse(data)
+      if (message.type !== 'session.attach') return
+      const payload = {
+        session_id: message.payload.session_id,
+        ...size,
+        output_window_bytes: 262144,
+      }
+      sessions.push({
+        ready: () =>
+          route.send(
+            JSON.stringify({
+              v: 1,
+              type: 'session.ready',
+              request_id: message.request_id,
+              payload,
+            }),
+          ),
+        exit: () =>
+          route.send(JSON.stringify({ v: 1, type: 'session.closed', payload: { reason: 'exit' } })),
+      })
+    })
+  })
+  await page.goto('/')
+  await permitted(page)
+  await button(page, '连接').click()
+  await expect.poll(() => sessions.length).toBe(1)
+  return { input, sessions, search: page.getByLabel('搜索设备或地址') }
+}
+
+test('delayed SSH readiness keeps search text and Return local', async ({ page }) => {
+  const { sessions, input, search } = await delayedTerminal(page)
+  await search.fill('local')
+  sessions[0]!.ready()
+  await expect(button(page, '断开连接')).toBeVisible()
+  await page.keyboard.type('only')
+  await page.keyboard.press('Enter')
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('localonly')
+  expect(input).toEqual([])
+})
+
+test('delayed SSH readiness leaves the open dialog in control', async ({ page }) => {
+  const { sessions, input } = await delayedTerminal(page)
+  await button(page, '账户 RE').click()
+  const action = modal(page).getByRole('button').first()
+  await action.focus()
+  sessions[0]!.ready()
+  await expect(page.locator('.shell-session .phase.active')).toHaveCount(1)
+  await expect(action).toBeFocused()
+  expect(input).toEqual([])
+})
+
+test('SSH focus follows deliberate tab selection and respects later input during reconnect', async ({
+  page,
+}) => {
+  const { sessions, input, search } = await delayedTerminal(page)
+  const terminal = page.locator('.shell-session:visible .xterm-helper-textarea')
+  sessions[0]!.ready()
+  await expect(button(page, '断开连接')).toBeVisible()
+  await expect(terminal).toBeFocused()
+  await page.keyboard.press('a')
+  await expect.poll(() => input.join('')).toBe('a')
+  await terminal.evaluate((el) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', 'x'.repeat(65537))
+    const event = new Event('paste', { bubbles: true })
+    el.dispatchEvent(Object.defineProperty(event, 'clipboardData', { value: clipboardData }))
+  })
+  await button(page, '恢复输入').click()
+  await expect(terminal).toBeFocused()
+  expect(input.join('')).toBe('a')
+  sessions[0]!.exit()
+  await expect(button(page, '重新连接')).toBeVisible()
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/v1/sessions/capabilities', async (route) => {
+    await held
+    await route.fallback()
+  })
+  await button(page, '重新连接').click()
+  await search.fill('local')
+  release()
+  await expect.poll(() => sessions.length).toBe(2)
+  await expect(search).toBeFocused()
+  await search.clear()
+  await button(page, '查看所选条目 Workspace').click()
+  sessions[1]!.ready()
+  await expect(page.locator('.shell-session .phase.active')).toHaveCount(1)
+  await button(page, 'Workspace 2').click()
+  await expect(terminal).toBeFocused()
+  await page.keyboard.press('b')
+  await expect.poll(() => input.join('')).toBe('ab')
+})
+
 test('a delayed SSH grant arriving after revocation is cancelled once without a socket', async ({
   page,
 }) => {

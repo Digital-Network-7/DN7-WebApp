@@ -107,8 +107,8 @@ export default function Terminal({
         if (next.kind === 'closing' || next.kind === 'closed' || next.kind === 'failed')
           lifetime.abort()
         term.options.disableStdin = next.kind !== 'active' || !!next.inputPaused
-        if (next.kind === 'active' && !next.inputPaused && !next.warning && el.clientWidth)
-          term.focus()
+        // A late session.ready must never redirect typing from a local control.
+        // The selected terminal can already hold focus while it is read-only.
         setPhase(next)
       },
       write(bytes, consumed) {
@@ -153,7 +153,11 @@ export default function Terminal({
         if (stream.input(encoder.encode(text))) return true
         return stream.inputPaused ? 'paused' : false
       },
-      resumeInput: () => stream.resumeInput(),
+      resumeInput: () => {
+        if (!stream.inputPaused || document.hidden || !el.clientWidth) return
+        stream.resumeInput()
+        term.focus()
+      },
       focus: () => {
         measure()
         term.focus()
@@ -187,11 +191,21 @@ export default function Terminal({
   }, [tab, initial])
 
   useEffect(() => {
-    if (active) runtime.current?.focus()
+    // Loading xterm or rechecking permissions for a reconnect may have taken
+    // time. Only take unclaimed focus or follow an explicit tab selection.
+    const focused = document.activeElement
+    if (
+      active &&
+      !document.hidden &&
+      !document.querySelector('dialog:modal') &&
+      (focused === document.body || focused?.closest('.terminal-tab.current'))
+    )
+      runtime.current?.focus()
   }, [active])
   function chooseSnippet() {
     const target = runtime.current
     if (!target || !active || phase.kind !== 'active' || !openLibrary) return
+    const opener = document.activeElement
     openLibrary({
       title: tab.label,
       subtitle: tab.subtitle,
@@ -207,6 +221,7 @@ export default function Terminal({
           if (
             runtime.current === target &&
             !document.hidden &&
+            (document.activeElement === opener || document.activeElement === document.body) &&
             container.current?.clientWidth &&
             !document.querySelector('dialog:modal')
           )
