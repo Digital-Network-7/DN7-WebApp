@@ -64,11 +64,20 @@ test('register, link a device and identity, sign out, sign back in, and remove b
   await click('删除身份')
   await expect(page.getByRole('dialog')).toContainText('有设备正在使用此身份')
   await click('取消')
+  const beforeMembership = Date.now()
   await click('账户 QA')
   await expect(page.locator('.account-summary')).toContainText('Free')
-  await expect(page.locator('.account-benefits')).toContainText('10 Mbps')
+  await expect(page.locator('.account-benefits .account-heading span')).toHaveText('高速 常规')
   await expect(page.locator('.usage-empty')).toContainText('暂无已确认')
-  await expect(page.locator('.plan-table tr:nth-child(1) td')).toHaveText(['¥0', '¥0.99', '¥9.90'])
+  const pricing = page.locator('.plan-table tbody tr:nth-child(-n+2) td')
+  await expect(pricing).toHaveCount(6)
+  // A request can straddle the end of the promotion on the local test server.
+  const expected = [beforeMembership, Date.now()].map((now) =>
+    now < Date.parse('2027-07-01T00:00:00+08:00')
+      ? ['¥0', '¥0.99', '¥9.90', '¥0', '¥9.90', '¥99']
+      : ['¥0', '¥2.99', '¥9.90', '¥0', '¥29.90', '¥99'],
+  )
+  expect(expected).toContainEqual(await pricing.allTextContents())
   await accessible(page)
   await click('退出登录')
   await expect(page.getByRole('heading', { name: '登录 DN7' })).toBeVisible()

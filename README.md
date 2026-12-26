@@ -28,7 +28,15 @@ Identity profiles contain metadata only. Never paste a real SSH password or priv
 
 ## Account and personal plans
 
-Open your initials to check the current plan, its effective dates, scheduling priority and advertised high-speed bandwidth. The comparison uses the signed-in server's monthly and annual prices in CNY. The plans comparison is read-only. It never requests payment or accepts administrative changes.
+Select your initials to check your current plan, its effective dates, bandwidth and scheduling. The read-only comparison uses the signed-in server's monthly and annual prices in CNY. It never requests payment or accepts administrative changes.
+
+The benefits summary and plan comparison show only the labels for each plan. The rates and ranks in parentheses below are for reference. This display change leaves actual bandwidth, scheduling order, data allowances and usage accounting unchanged.
+
+| Plan  | Bandwidth             | Scheduling        |
+| ----- | --------------------- | ----------------- |
+| Free  | High speed (10 Mbps)  | Standard (third)  |
+| Pro   | Ultra speed (30 Mbps) | Priority (second) |
+| Ultra | Ultra speed (30 Mbps) | Priority (first)  |
 
 The account view reads `GET /api/v1/account/membership` and checks the same session again before rendering a snapshot. While open, it refreshes at plan or month boundaries, on returning to the tab and once per minute while visible. The workspace badge shows the last verified plan. Signing out remains available if this endpoint is offline or missing.
 
@@ -40,7 +48,7 @@ Expand **Usage history** to load the last six months, including the current UTC 
 
 Historical data remains readable when metering is off. An unavailable history endpoint does not prevent viewing the current plan or signing out. The view checks the signed-in session again before showing a response and drops the history when the page is hidden.
 
-The meter compares confirmed high-speed consumption with the current plan only when that plan has a positive allowance. After a downgrade, consumption may exceed the new allowance. The view preserves the full usage figures and flags the excess. Missing allowances and overage speeds stay unspecified.
+The meter compares confirmed high-speed consumption with the current plan only when that plan has a positive allowance. After a downgrade, consumption may exceed the new allowance. The view preserves the full usage figures and flags the excess. When a plan limits speed after the allowance runs out, the comparison shows “Speed limited” without the rate. Missing allowances and overage limits stay unspecified.
 
 ## Account security
 

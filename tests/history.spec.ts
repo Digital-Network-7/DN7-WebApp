@@ -83,7 +83,7 @@ test('a failed history read leaves the current plan usable and permits recovery 
   await button(page, '历史用量').click()
   await expect(page.getByRole('alert')).toContainText('此服务暂未提供用量历史')
   await expect(page.locator('.account-summary')).toContainText('Free')
-  await expect(page.locator('.account-benefits')).toContainText('10 Mbps')
+  await expect(page.locator('.account-benefits .account-heading span')).toHaveText('高速 常规')
   await button(page, '重试查询').click()
   await expect(page.locator('.history-body')).toContainText('暂时无法确认统计月份')
   await expect(page.locator('.history-list')).toHaveCount(0)

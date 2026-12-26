@@ -11,15 +11,11 @@ import { Bytes, Usage } from './Usage'
 import { display, order, price, utc, type Membership, type Tier } from './membership'
 import './account.css'
 
-function rank(priority: number, t: Translate) {
-  switch (priority) {
-    case 1:
-      return t('第一顺位', 'First')
-    case 2:
-      return t('第二顺位', 'Second')
-    case 3:
-      return t('第三顺位', 'Third')
-  }
+function bandwidth(plan: Tier['plan'], t: Translate) {
+  return plan === 'free' ? t('高速', 'High speed') : t('极速', 'Ultra speed')
+}
+function scheduling(plan: Tier['plan'], t: Translate) {
+  return plan === 'free' ? t('常规', 'Standard') : t('优先', 'Priority')
 }
 function PlanGrid({ data }: { data: Membership }) {
   const { t } = useLocale()
@@ -64,12 +60,8 @@ function PlanGrid({ data }: { data: Membership }) {
         <tbody>
           {row(t('月费', 'Monthly'), (tier) => price(tier.monthly_fen))}
           {row(t('年费', 'Annual'), (tier) => price(tier.yearly_fen))}
-          {row(t('高速带宽', 'High speed'), (tier) => (
-            <>
-              {tier.speed_mbps} <span>Mbps</span>
-            </>
-          ))}
-          {row(t('调度顺位', 'Priority'), (tier) => rank(tier.priority, t))}
+          {row(t('带宽', 'Bandwidth'), (tier) => bandwidth(tier.plan, t))}
+          {row(t('调度', 'Scheduling'), (tier) => scheduling(tier.plan, t))}
           {limited &&
             row(t('月高速流量', 'Monthly data'), (tier) =>
               tier.monthly_high_speed_bytes === null ? (
@@ -79,14 +71,8 @@ function PlanGrid({ data }: { data: Membership }) {
               ),
             )}
           {overage &&
-            row(t('超额带宽', 'After limit'), (tier) =>
-              tier.overage_kbps === null ? (
-                '—'
-              ) : (
-                <>
-                  {tier.overage_kbps} <span>kbps</span>
-                </>
-              ),
+            row(t('超额后', 'After limit'), (tier) =>
+              tier.overage_kbps === null ? '—' : t('限速', 'Speed limited'),
             )}
         </tbody>
       </table>
@@ -112,7 +98,7 @@ function Summary({ data, children }: { data: Membership; children: ReactNode }) 
             {t('当前权益', 'Current benefits')}
           </h3>
           <span>
-            {tier.speed_mbps} Mbps <i /> {rank(tier.priority, t)}
+            {bandwidth(tier.plan, t)} <i /> {scheduling(tier.plan, t)}
           </span>
         </div>
         <p>
