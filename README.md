@@ -56,6 +56,8 @@ The account view reads `GET /api/v1/account/membership` and checks the same sess
 
 Usage follows UTC calendar months, independently of plan dates. If metering is off or the month has no records, there are no figures to show. When the server cannot establish the current month, both the month and usage are unavailable.
 
+If a membership check crosses a UTC month boundary, the browser requests one fresh snapshot. A newer month in history also triggers a check. If the two reporting months still differ, history stays hidden until you retry or refresh.
+
 The account view shows confirmed uploads, downloads and high-speed consumption. Reserved capacity may include bytes from closed tasks awaiting verification. These reservations stay separate from consumption. Open the byte breakdown for exact integer counts behind the binary units.
 
 Expand **Usage history** to load the last six months, including the current UTC month, or switch to twelve. `GET /api/v1/account/usage?limit=6` is read only on request. The chart compares confirmed upload plus download across the selected months. An empty month has no evidence and stays distinct from a measured zero. Select a month for exact byte counts. Frozen bytes are part of outstanding reservations and are never added to consumption.

@@ -4,7 +4,10 @@ import { membership } from '../api/client'
 import { decode, decodeList, decodeSnapshot, ProtocolFault } from '../api/wire'
 import { consumed, membershipSchema, price, utc } from './membership'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 const read = (value: unknown) => decodeSnapshot(JSON.stringify(value), membershipSchema)
 it.each(['free', 'pro', 'ultra'] as const)(
   'receives %s without inventing missing metrics',
@@ -89,6 +92,65 @@ it('reads only the same-origin public membership snapshot and rechecks its sessi
     cache: 'no-store',
   })
   expect(new Headers(init?.headers).has('Authorization')).toBe(false)
+})
+it('rechecks once if the login verification crosses the UTC period boundary', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const before = example()
+  const end = before.period!.ends_at
+  const after = { ...before, period: { starts_at: end, ends_at: Date.UTC(2027, 0, 1) / 1000 } }
+  for (const next of [after, before]) {
+    vi.setSystemTime(end * 1000 - 1)
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(before))
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(end * 1000)
+        return Response.json(profile)
+      })
+      .mockResolvedValueOnce(Response.json(next))
+      .mockResolvedValueOnce(Response.json(profile))
+    vi.stubGlobal('fetch', fetch)
+    expect(await membership(profile)).toEqual(next)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/account/membership',
+      '/api/v1/auth/me',
+      '/api/v1/account/membership',
+      '/api/v1/auth/me',
+    ])
+  }
+  vi.setSystemTime(end * 1000 + 86_400_000)
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(before))
+    .mockResolvedValueOnce(Response.json(profile))
+  vi.stubGlobal('fetch', fetch)
+  expect(await membership(profile)).toEqual(before)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+it('uses the server reading when a skewed wall clock misses the month change', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(Date.UTC(2031, 0, 1))
+  const before = measured()
+  const end = before.period!.ends_at
+  before.usage!.as_of = end - 1
+  const after = {
+    ...before,
+    usage: null,
+    period: { starts_at: end, ends_at: Date.UTC(2027, 0, 1) / 1000 },
+  }
+  const account = { ...profile, user: { ...profile.user, plan: before.plan } }
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(before))
+    .mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(1000)
+      return Response.json(account)
+    })
+    .mockResolvedValueOnce(Response.json(after))
+    .mockResolvedValueOnce(Response.json(account))
+  vi.stubGlobal('fetch', fetch)
+  expect(await membership(account)).toEqual(after)
+  expect(fetch).toHaveBeenCalledTimes(4)
 })
 it('discards a profile after another tab changes sessions or a grant changes during the read', async () => {
   for (const [other, code] of [

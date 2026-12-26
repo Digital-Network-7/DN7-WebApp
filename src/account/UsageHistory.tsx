@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown, History as HistoryIcon } from 'lucide-react'
 import { ApiProblem, usageHistory } from '../api/client'
 import type { Session } from '../api/models'
@@ -121,10 +121,17 @@ interface Props {
   session: Session
   snapshot: Membership
   signOut: (expired: boolean) => void
+  recheck: () => void
 }
 
-function Report({ session, snapshot, signOut }: Props) {
+function matchesPeriod(snapshot: Membership, report: HistoricalUsage) {
+  const first = report.periods[0]
+  return !snapshot.period || !first || snapshot.period.starts_at === first.starts_at
+}
+
+function Report({ session, snapshot, signOut, recheck }: Props) {
   const { t } = useLocale()
+  const checked = useRef(false)
   const [limit, setLimit] = useState<WindowSize>(6)
   const [report, setReport] = useState<HistoricalUsage>()
   const [failed, setFailed] = useState<unknown>()
@@ -134,7 +141,20 @@ function Report({ session, snapshot, signOut }: Props) {
     setFailed(undefined)
     usageHistory(session, limit, request.signal)
       .then((data) => {
-        if (!request.signal.aborted) setReport(data)
+        if (request.signal.aborted) return
+        if (!matchesPeriod(snapshot, data)) {
+          // The history request can cross midnight independently of the
+          // account panel. Recheck a newer month once, even on a skewed clock.
+          if (!checked.current && data.periods[0]!.starts_at > snapshot.period!.starts_at) {
+            checked.current = true
+            setReport(undefined)
+            recheck()
+            return
+          }
+          throw new ApiProblem('period_mismatch')
+        }
+        checked.current = false
+        setReport(data)
       })
       .catch((error) => {
         if (request.signal.aborted) return
@@ -143,7 +163,7 @@ function Report({ session, snapshot, signOut }: Props) {
         else setFailed(error)
       })
     return () => request.abort()
-  }, [session, snapshot, signOut, limit, attempt])
+  }, [session, snapshot, signOut, limit, attempt, recheck])
   const failedRequest = Boolean(failed)
   return (
     <>
@@ -167,12 +187,20 @@ function Report({ session, snapshot, signOut }: Props) {
         <Problem>
           {failed instanceof ApiProblem && failed.status === 404
             ? t('此服务暂未提供用量历史。', 'This server does not offer usage history.')
-            : describe(failed, t)}
-          <button className="history-retry" onClick={() => setAttempt((n) => n + 1)}>
+            : failed instanceof ApiProblem && failed.code === 'period_mismatch'
+              ? t('统计月份不一致，请稍后重试。', 'The reporting months differ. Try again later.')
+              : describe(failed, t)}
+          <button
+            className="history-retry"
+            onClick={() => {
+              checked.current = false
+              setAttempt((n) => n + 1)
+            }}
+          >
             {t('重试查询', 'Retry history')}
           </button>
         </Problem>
-      ) : report ? (
+      ) : report && matchesPeriod(snapshot, report) ? (
         <Months report={report} />
       ) : (
         <p className="hint" role="status">

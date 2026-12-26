@@ -1,4 +1,5 @@
 import { fetchApi } from './transport'
+import { stamp } from './clock'
 import { z } from 'zod'
 import { historySchema, type WindowSize } from '../account/history'
 import { membershipSchema } from '../account/membership'
@@ -176,13 +177,28 @@ export async function verifySession(session: Session, signal?: AbortSignal) {
   }
   return verified
 }
-export async function membership(session: Session, signal?: AbortSignal) {
+async function readMembership(session: Session, signal?: AbortSignal) {
   const data = await request('account/membership', membershipSchema, undefined, signal, {
     status: 200,
   })
   const verified = await verifySession(session, signal)
   if (data.plan !== verified.user.plan) throw new ApiProblem('invalid_response')
   return data
+}
+
+export async function membership(session: Session, signal?: AbortSignal) {
+  const started = stamp()
+  const data = await readMembership(session, signal)
+  const end = (data.period?.ends_at ?? Infinity) * 1000
+  // Only a boundary crossed during this read warrants an immediate second
+  // snapshot. A client clock ahead of Server must not start a refresh loop.
+  const crossed = started.wall < end && Date.now() >= end
+  const measured = data.usage && performance.now() - started.mono >= end - data.usage.as_of * 1000
+  if (!crossed && !measured) return data
+  signal?.throwIfAborted()
+  const current = await readMembership(session, signal)
+  if (current.revision < data.revision) throw new ApiProblem('invalid_response')
+  return current
 }
 
 export async function usageHistory(session: Session, limit: WindowSize, signal: AbortSignal) {

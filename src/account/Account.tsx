@@ -167,6 +167,7 @@ export function Account({
   const [busy, setBusy] = useState(false)
   const request = useRef<AbortController | undefined>(undefined)
   const revision = useRef(0)
+  const reviewedDeadline = useRef<number | undefined>(undefined)
   const [security, setSecurity] = useState(false)
   const entry = useRef<HTMLButtonElement>(null)
   const returning = useRef(false)
@@ -196,9 +197,13 @@ export function Account({
       if (problem instanceof ApiProblem && problem.isExpired) signOut(true)
       else setError(problem)
     } finally {
+      if (request.current === active) request.current = undefined
       if (!active.signal.aborted) setLoading(false)
     }
   }, [session, verified, signOut])
+  const recheck = useCallback(() => {
+    if (!request.current) void refresh()
+  }, [refresh])
   useEffect(() => {
     if (security) return
     void refresh()
@@ -211,8 +216,16 @@ export function Account({
     }
     const deadline = Math.min(data.ends_at ?? Infinity, data.period?.ends_at ?? Infinity) * 1000
     const remaining = deadline - Date.now()
-    const timeout = remaining > 0 ? Math.min(60000, remaining + 500) : 60000
-    const timer = setTimeout(visible, timeout)
+    // A frozen local clock can return the same sub-second interval on every
+    // read. Allow only one shortened timeout for a given deadline.
+    const early = remaining > 0 && remaining + 500 < 60000 && reviewedDeadline.current !== deadline
+    const timer = setTimeout(
+      () => {
+        if (early) reviewedDeadline.current = deadline
+        visible()
+      },
+      early ? remaining + 500 : 60000,
+    )
     document.addEventListener('visibilitychange', visible)
     return () => {
       clearTimeout(timer)
@@ -341,7 +354,9 @@ export function Account({
       >
         {data ? (
           <Summary data={data}>
-            {!busy && <History session={session} snapshot={data} signOut={signOut} />}
+            {!busy && (
+              <History session={session} snapshot={data} signOut={signOut} recheck={recheck} />
+            )}
           </Summary>
         ) : loading ? (
           <p className="hint" role="status">

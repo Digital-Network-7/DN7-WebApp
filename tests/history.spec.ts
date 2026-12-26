@@ -1,8 +1,106 @@
 import { test, expect } from '@playwright/test'
 import { accessible, button, fits, fixture } from './account-page'
 import { report } from './history-fixtures'
+import { profile } from './account-fixtures'
 
 const endpoint = '**/api/v1/account/usage?limit=*'
+const january = { starts_at: Date.UTC(2027, 0, 1) / 1000, ends_at: Date.UTC(2027, 1, 1) / 1000 }
+const december = { starts_at: Date.UTC(2026, 11, 1) / 1000, ends_at: january.starts_at }
+function januaryReport() {
+  const history = report()
+  history.as_of = january.starts_at + 1
+  history.periods = history.periods.map((reading, i) => ({
+    ...reading,
+    starts_at: Date.UTC(2027, -i, 1) / 1000,
+    ends_at: Date.UTC(2027, 1 - i, 1) / 1000,
+  }))
+  return history
+}
+test('a UTC year change during the login check refreshes current usage before showing history', async ({
+  page,
+}) => {
+  const end = january.starts_at * 1000
+  await page.clock.setFixedTime(end - 500)
+  const api = await fixture(page)
+  api.data.period = december
+  let release = () => {}
+  let checking = false
+  const hold = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/v1/auth/me', async (route) => {
+    if (api.reads === 1) {
+      checking = true
+      await hold
+    }
+    await route.fulfill({ json: profile })
+  })
+  await page.route(endpoint, (r) => r.fulfill({ json: januaryReport() }))
+  await button(page, '账户 RE').click()
+  await expect.poll(() => checking).toBe(true)
+  api.data.period = january
+  await page.clock.setFixedTime(end + 1000)
+  release()
+  await expect(page.locator('.account-usage .account-heading')).toContainText('2027-01 UTC')
+  expect(api.reads).toBe(2)
+  await button(page, '历史用量').click()
+  await expect(page.locator('.history-list>li').first()).toContainText('2027-01')
+  expect(api.reads).toBe(2)
+})
+
+test('a frozen client clock at month end cannot repeatedly schedule short refreshes', async ({
+  page,
+}) => {
+  const end = january.starts_at * 1000
+  await page.clock.install({ time: end - 60000 })
+  const api = await fixture(page)
+  api.data.period = december
+  await page.clock.pauseAt(end - 10000)
+  await page.evaluate((at) => {
+    Date.now = () => at
+  }, end - 250)
+  await button(page, '账户 RE').click()
+  const refresh = button(page, '刷新会员资料')
+  await expect(refresh).toBeEnabled()
+  await page.clock.fastForward(1000)
+  await expect.poll(() => api.reads).toBe(2)
+  await expect(refresh).toBeEnabled()
+  await page.clock.fastForward(10000)
+  await expect(refresh).toBeEnabled()
+  expect(api.reads).toBe(2)
+})
+
+for (const fixed of [false, true]) {
+  test(
+    'a newer history month triggers a bounded current usage check with a ' +
+      (fixed ? 'stale' : 'fresh') +
+      ' second snapshot',
+    async ({ page }) => {
+      await page.clock.setFixedTime(Date.UTC(2030, 0, 1))
+      const api = await fixture(page)
+      api.data.period = december
+      let histories = 0
+      await page.route(endpoint, (r) => {
+        histories++
+        if (!fixed) api.data.period = january
+        return r.fulfill({ json: januaryReport() })
+      })
+      await button(page, '账户 RE').click()
+      await expect(page.locator('.account-usage .account-heading')).toContainText('2026-12 UTC')
+      expect(api.reads).toBe(1)
+      await button(page, '历史用量').click()
+      if (fixed) {
+        await expect(page.getByRole('alert')).toContainText('统计月份不一致')
+        await expect(page.locator('.history-list')).toHaveCount(0)
+      } else {
+        await expect(page.locator('.account-usage .account-heading')).toContainText('2027-01 UTC')
+        await expect(page.locator('.history-list>li').first()).toContainText('2027-01')
+      }
+      expect(api.reads).toBe(2)
+      expect(histories).toBeLessThanOrEqual(2)
+    },
+  )
+}
 test('history loads only on request, switches range and explains frozen bytes', async ({
   page,
 }) => {
