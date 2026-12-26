@@ -250,8 +250,12 @@ export function Username({ session, signOut, changed, dismiss, suggestion }: Pro
                   </div>
                   <p>
                     {t(
-                      '确认后今年无法再次改名。当前名称将保护 30 天。旧地址释放后可能由其他人使用，请先迁移第三方服务和告警。',
-                      'This uses your allowance for this year. Your current name is protected for 30 days. Move alerts and external accounts before a released name can go to someone else.',
+                      '按北京时间计算，确认后 ' +
+                        profile.year +
+                        ' 年内无法再次改名。当前名称将保护 30 天。旧地址释放后可能由其他人使用，请先迁移第三方服务和告警。',
+                      'No further changes will be available in ' +
+                        profile.year +
+                        ' (Beijing time). Your current name is protected for 30 days. Move alerts and external accounts before the address is released.',
                     )}
                   </p>
                   {choice.action === 'rename' && choice.release && (

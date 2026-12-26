@@ -87,3 +87,24 @@ it('does not infer an enrollment mode from an error or contact the hosted API', 
   ).rejects.toMatchObject({ code: 'registration_closed' })
   expect(fetch).toHaveBeenCalledOnce()
 })
+
+it('ties both confirmations to the reviewed Beijing year and never repeats a stale write', async () => {
+  for (const change of [
+    { action: 'rename', name: 'later', release: 'before' } as const,
+    { action: 'restore', name: 'before' } as const,
+  ]) {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ error: { code: 'name_year_changed' } }, { status: 412 }),
+      )
+    vi.stubGlobal('fetch', fetch)
+    await expect(changeName(account, data, change, 'test password')).rejects.toMatchObject({
+      code: 'name_year_changed',
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const options = fetch.mock.calls[0]![1]
+    expect(options.headers.get('If-Match')).toBe('"2"')
+    expect(JSON.parse(options.body).expected_year).toBe(2027)
+  }
+})

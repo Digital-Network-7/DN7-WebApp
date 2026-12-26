@@ -189,12 +189,13 @@ export async function changeName(
       method: 'PUT',
       csrf: session.csrf_token,
       version: prior.revision,
-      data: { change, current_password },
+      data: { change, current_password, expected_year: prior.year },
     },
     undefined,
     { status: 200, ...options },
   )
   if (
+    profile.year !== prior.year ||
     profile.name !== change.name ||
     profile.protected?.name !== prior.name ||
     profile.revision !== prior.revision + 1 ||
@@ -223,6 +224,11 @@ export function explainName(error: unknown, t: Translate) {
       )
     case 'current_password_invalid':
       return t('当前密码不正确。', 'Incorrect current password.')
+    case 'name_year_changed':
+      return t(
+        '北京时间已跨年，本次未改名。请刷新并重新核对年度次数。',
+        'The year changed in Beijing. No name was changed. Refresh to review the new allowance.',
+      )
     case 'rename_spent':
       return t('今年的改名机会已使用。', 'Your name change for this year has been used.')
     case 'version_conflict':

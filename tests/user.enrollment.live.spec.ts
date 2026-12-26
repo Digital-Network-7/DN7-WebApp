@@ -50,7 +50,35 @@ test('signup, verify, authenticate, rename and restore one permanent account', a
   await fill('密码', password)
   await click('登录')
   await click('账户 BI')
+  // Recreate a review loaded a second before New Year, using the previous
+  // calendar year only for this one browser read. Both writes reach Server.
+  const years: number[] = []
+  let currentYear = 0
+  let firstRead = true
+  await page.route('**/api/v1/account/name', async (route) => {
+    if (route.request().method() === 'PUT') years.push(route.request().postDataJSON().expected_year)
+    if (!firstRead || route.request().method() !== 'GET') return route.continue()
+    firstRead = false
+    const response = await route.fetch()
+    const body = await response.json()
+    currentYear = body.year
+    const boundary = Date.UTC(currentYear, 0, 1) / 1000 - 28800
+    await route.fulfill({
+      response,
+      json: { ...body, year: currentYear - 1, next_reset_at: boundary, observed_at: boundary - 1 },
+    })
+  })
   await click('管理用户名')
+  await fill('新用户名', 'maple' + name.slice(5))
+  await click('核对改名')
+  await expect(dialog).toContainText(String(currentYear - 1) + ' 年内')
+  await fill('当前密码', password)
+  await click('确认改名')
+  await expect(dialog.getByRole('alert')).toContainText('北京时间已跨年')
+  await expect(button(page, '确认改名')).toHaveCount(0)
+  expect(years).toEqual([currentYear - 1])
+  await click('刷新资料')
+  await expect(dialog.locator('.name-quota')).toContainText('1 / 1')
   await fill('新用户名', 'maple' + name.slice(5))
   await click('核对改名')
   await expect(dialog).toContainText('迁移第三方')
@@ -69,6 +97,7 @@ test('signup, verify, authenticate, rename and restore one permanent account', a
   await expect(dialog.getByRole('status')).toContainText('已更新')
   await expect(dialog.locator('.name-status strong')).toHaveText(name + '@dn7.cn')
   await expect(dialog.locator('.protected-address')).toContainText('不能再次换回')
+  expect(years).toEqual([currentYear - 1, currentYear, currentYear])
   await expect(dialog.locator('.name-quota')).toContainText('0 / 1')
   await click('完成')
   await expect(page.locator('.account-summary')).toContainText(name + '@dn7.cn')
