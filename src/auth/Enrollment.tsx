@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, ArrowLeft } from 'lucide-react'
 import { Busy, Problem } from '../ui/common'
+import { ApiProblem, unconfirmedWrite } from '../api/client'
 import { useLocale, type Translate } from '../ui/locale'
 import {
   address,
@@ -20,9 +21,10 @@ type Step =
   | { page: 2 }
   | { page: 3; challenge: Challenge }
   | { page: 4; challenge: Challenge; grant: string }
-type Props = { complete: (email: string) => void; cancel: () => void }
+export type SignupResult = { email: string; confirmed: boolean }
+type Props = { onResult: (result: SignupResult) => void; cancel: () => void }
 type Message = (t: Translate) => string
-export function Enrollment({ complete, cancel }: Props) {
+export function Enrollment({ onResult, cancel }: Props) {
   const { t } = useLocale()
   const [step, setStep] = useState<Step>({ page: 1 })
   const [busy, setBusy] = useState(false)
@@ -100,8 +102,24 @@ export function Enrollment({ complete, cancel }: Props) {
             )
             return
           }
-          const email = await createAccount(step.challenge, step.grant, secret)
-          complete(email)
+          try {
+            const email = await createAccount(step.challenge, step.grant, secret)
+            onResult({ email, confirmed: true })
+          } catch (error) {
+            // Completion consumes the grant in the same transaction as the
+            // account insert. A second submit cannot establish the outcome.
+            if (unconfirmedWrite(error)) {
+              onResult({ email: step.challenge.email, confirmed: false })
+              return
+            }
+            if (
+              error instanceof ApiProblem &&
+              error.status === 400 &&
+              error.code === 'verification_invalid'
+            )
+              setStep({ page: 2 })
+            throw error
+          }
         }
       }
     } catch (error) {

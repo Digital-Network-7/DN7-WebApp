@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, ScanFace, Server, SquareTerminal } from 'lucide-react'
 import type { SignOutNotice, Session } from '../api/models'
-import { authenticate, registrationEnabled } from '../api/client'
+import { authenticate, registrationEnabled, unconfirmedWrite } from '../api/client'
 import { describe } from '../api/problems'
 import { mode } from '../account/names'
-import { Enrollment } from './Enrollment'
+import { Enrollment, type SignupResult } from './Enrollment'
 import { Logo, Problem, Busy } from '../ui/common'
 import { LanguageButton, useLocale } from '../ui/locale'
 
@@ -48,7 +48,7 @@ export function Auth({
   const { t } = useLocale()
   const [register, setRegister] = useState(false)
   const [enrolling, setEnrolling] = useState(false)
-  const [created, setCreated] = useState('')
+  const [signup, setSignup] = useState<SignupResult>()
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -58,7 +58,7 @@ export function Auth({
   const action = register ? t('创建账户', 'Create account') : t('登录', 'Sign in')
   async function reset() {
     if (busy) return
-    setCreated('')
+    setSignup(undefined)
     setShowExpiry(false)
     setNotice(undefined)
     setVisible(false)
@@ -96,6 +96,12 @@ export function Auth({
     try {
       onSession(await authenticate(register ? 'register' : 'login', email, password))
     } catch (e) {
+      if (register && unconfirmedWrite(e)) {
+        setSignup({ email, confirmed: false })
+        setVisible(false)
+        setRegister(false)
+        return
+      }
       setError(e)
     } finally {
       setBusy(false)
@@ -119,8 +125,8 @@ export function Auth({
           </div>
           {enrolling ? (
             <Enrollment
-              complete={(email) => {
-                setCreated(email)
+              onResult={(result) => {
+                setSignup(result)
                 setEnrolling(false)
               }}
               cancel={() => setEnrolling(false)}
@@ -132,8 +138,16 @@ export function Auth({
                   ? t('创建 DN7 账户', 'Create a DN7 account')
                   : t('登录 DN7', 'Sign in to DN7')}
               </h1>
-              <form method="post" onSubmit={submit} key={created || String(register)}>
-                {created && (
+              <form method="post" onSubmit={submit} key={signup?.email ?? String(register)}>
+                {signup && !signup.confirmed && (
+                  <Problem>
+                    {t(
+                      '注册结果尚未确认。请用下方邮箱和刚设置的密码登录核对。系统未自动重试注册。',
+                      'Registration is unconfirmed. Sign in with the email below and the password you just set to check. Registration was not retried.',
+                    )}
+                  </Problem>
+                )}
+                {signup?.confirmed && (
                   <p className="hint" role="status">
                     {t(
                       '账户已创建。请使用刚刚设置的密码登录。',
@@ -199,7 +213,7 @@ export function Auth({
                   <input
                     type="email"
                     name="email"
-                    defaultValue={created}
+                    defaultValue={signup?.email}
                     placeholder={register ? 'name@example.com' : 'name@dn7.cn'}
                     required
                     maxLength={254}

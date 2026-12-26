@@ -27,6 +27,16 @@ export class ApiProblem extends Error {
     return this.status === 401 || this.code === 'csrf_invalid'
   }
 }
+// The request may have committed before the client lost the response.
+export function unconfirmedWrite(error: unknown) {
+  return (
+    !(error instanceof ApiProblem) ||
+    error.status === 0 ||
+    error.status === 408 ||
+    error.status >= 500 ||
+    error.code === 'invalid_response'
+  )
+}
 type Mutation = {
   method: 'POST' | 'PUT' | 'DELETE'
   data?: unknown
