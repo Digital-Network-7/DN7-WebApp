@@ -112,6 +112,28 @@ it('releases the buffer after a size refusal and never reserves it again for a s
   expect(render(queue, 'en')).toContain('available')
   expect(render(queue, 'zh-CN')).toContain('可用')
 })
+it('keeps staged bytes private and reserved while verifying a complete download', async () => {
+  const { queue, api } = setup()
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(download()))
+  let confirm = () => {}
+  api.status.mockReturnValueOnce(
+    new Promise((resolve) => {
+      confirm = () => resolve(report('download'))
+    }),
+  )
+  await queue.start(host, direct)
+  const task = queue.snapshot().jobs[0]!
+  await vi.waitFor(() => expect(task.phase).toBe('confirming'))
+  expect(queue.available).toBe(BigInt(memoryLimit) - 3n)
+  expect(queue.blocked(host, direct.path)).toBe(true)
+  expect(render(queue, 'zh-CN')).toContain('正在核对下载')
+  expect(render(queue, 'en')).toContain('Cancel task')
+  expect(render(queue, 'en')).not.toContain('Save a copy')
+  confirm()
+  await vi.waitFor(() => expect(task.phase).toBe('staged'))
+  expect(render(queue, 'en')).toContain('Save a copy')
+  expect(await task.blob?.text()).toBe('***')
+})
 it('does not authorize after a picker outlives the device grant or sign-out', async () => {
   const { queue, api } = setup()
   queue.invalidate(catalog)

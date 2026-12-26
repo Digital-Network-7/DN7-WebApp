@@ -15,6 +15,7 @@ export type Phase =
   | 'authorizing'
   | 'streaming'
   | 'committing'
+  | 'confirming'
   | 'saving'
   | 'checking'
   | 'cancelling'
@@ -65,6 +66,17 @@ function creationRefusal(error: unknown): Issue | undefined {
 }
 
 const pollEvery = 900
+const confirmationAttempts = 5
+const confirmationWindow = 20_000
+
+function transientRead(error: unknown) {
+  // Server rate limits carry a 60s wait, outside the confirmation window.
+  return (
+    error instanceof ApiProblem &&
+    ((error.status === 0 && (error.code === 'network' || error.code === 'timeout')) ||
+      [408, 500, 502, 503, 504].includes(error.status))
+  )
+}
 function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted()
@@ -158,9 +170,15 @@ export class Task {
     )
   }
   get active() {
-    return ['authorizing', 'streaming', 'committing', 'saving', 'checking', 'cancelling'].includes(
-      this.phase,
-    )
+    return [
+      'authorizing',
+      'streaming',
+      'committing',
+      'confirming',
+      'saving',
+      'checking',
+      'cancelling',
+    ].includes(this.phase)
   }
   get canCheck() {
     return this.phase === 'review' || this.phase === 'uncertain'
@@ -172,7 +190,7 @@ export class Task {
     return (
       !this.cancelled &&
       !this.canResolveCreation &&
-      ['authorizing', 'streaming', 'committing', 'review'].includes(this.phase)
+      ['authorizing', 'streaming', 'committing', 'confirming', 'review'].includes(this.phase)
     )
   }
   private set(phase: Phase, issue?: Issue) {
@@ -316,20 +334,34 @@ export class Task {
     else this.set('cancelling')
   }
   private async confirmDownload() {
-    const { signal } = this.stop
     ensure(this.remoteId)
-    for (let i = 0; i < 5; i++) {
-      signal.throwIfAborted()
-      const result = await this.api.status(this.remoteId, signal)
-      this.apply(result)
-      if (result.phase === 'succeeded') {
-        ensure(BigInt(result.confirmed_bytes) === this.total)
-        return
+    const deadline = new AbortController()
+    const signal = AbortSignal.any([this.stop.signal, deadline.signal])
+    const timer = setTimeout(() => deadline.abort(), confirmationWindow)
+    try {
+      for (let attempt = 0; attempt < confirmationAttempts; attempt++) {
+        if (attempt) await pause(200 * 2 ** (attempt - 1), signal)
+        signal.throwIfAborted()
+        let result: Status
+        try {
+          result = await this.api.status(this.remoteId, signal)
+        } catch (error) {
+          signal.throwIfAborted()
+          if (!transientRead(error)) throw error
+          continue
+        }
+        signal.throwIfAborted()
+        this.apply(result)
+        if (result.phase === 'succeeded') {
+          ensure(BigInt(result.confirmed_bytes) === this.downloadBytes)
+          return
+        }
+        ensure(result.phase === 'streaming')
       }
-      ensure(result.phase === 'streaming')
-      if (i < 4) await pause(200 * (i + 1), signal)
+      throw new ApiProblem('timeout')
+    } finally {
+      clearTimeout(timer)
     }
-    throw new ProtocolFault()
   }
   async start() {
     if (this.started) return
@@ -392,6 +424,8 @@ export class Task {
           this.transferred = bytes
           this.changed(this)
         })
+        signal.throwIfAborted()
+        this.set('confirming')
         await this.confirmDownload()
         signal.throwIfAborted()
         this.set('saving')
@@ -409,6 +443,13 @@ export class Task {
       }
       if (sink) await sink.abort().catch(() => {})
       this.reservation = 0n
+      // A complete but unverified writer has now been discarded. Never issue
+      // an extra GET beyond the bound or publish on a later manual check.
+      if (this.phase === 'confirming' && !this.cancelled) {
+        if (this.record) this.resolve(this.record)
+        else this.set('review', 'incomplete')
+        return
+      }
       const refusal = !this.receivedGrant && creationRefusal(error)
       if (refusal) {
         this.set('failed', refusal)

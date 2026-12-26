@@ -30,6 +30,7 @@ async function fixture(
     data: [] as Operation[],
     deletes: 0,
     checks: 0,
+    failedChecks: 0,
     outcome: 'succeeded' as Status['phase'],
     hold: false,
     dropped: false,
@@ -97,6 +98,8 @@ async function fixture(
     const cancel = req.method() === 'DELETE'
     if (cancel) measurements.deletes++
     else measurements.checks++
+    if (!cancel && measurements.checks <= measurements.failedChecks)
+      return route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } })
     const phase = cancel ? 'cancelled' : measurements.outcome
     const size =
       op.operation === 'upload'
@@ -428,36 +431,36 @@ test('ignores a valid but unapproved origin without sending transfer requests', 
   await expect(button(page, 'SFTP')).toHaveCount(0)
   expect(api.data).toEqual([])
 })
-for (const truncated of [false, true]) {
-  test(
-    'direct file stream with ' + (truncated ? 'truncation' : 'complete body'),
-    async ({ page }) => {
-      const { api } = await fixture(page, ['download'])
-      api.truncated = truncated
-      await page.evaluate(async () => {
-        const root = await navigator.storage.getDirectory()
-        const file = await root.getFileHandle('local.txt', { create: true })
-        const writer = await file.createWritable()
-        await writer.write('original content')
-        await writer.close()
-        Object.defineProperty(window, 'showSaveFilePicker', {
-          configurable: true,
-          value: async () => file,
-        })
+for (const scenario of ['complete body', 'truncation', 'transient status failure']) {
+  test('direct file stream with ' + scenario, async ({ page }) => {
+    const { api } = await fixture(page, ['download'])
+    const truncated = scenario === 'truncation'
+    if (scenario === 'transient status failure') api.failedChecks = 1
+    api.truncated = truncated
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory()
+      const file = await root.getFileHandle('local.txt', { create: true })
+      const writer = await file.createWritable()
+      await writer.write('original content')
+      await writer.close()
+      Object.defineProperty(window, 'showSaveFilePicker', {
+        configurable: true,
+        value: async () => file,
       })
-      await click(page, 'SFTP')
-      await page.getByLabel('远端文件路径').fill('remote.txt')
-      await click(page, '下载')
-      await expect(page.getByText(truncated ? '未完成' : '已完成', { exact: true })).toBeVisible()
-      const value = await page.evaluate(async () => {
-        const root = await navigator.storage.getDirectory()
-        const handle = await root.getFileHandle('local.txt')
-        return (await handle.getFile()).text()
-      })
-      expect(value).toBe(truncated ? 'original content' : 'abc')
-      expect(api.data).toEqual(['download'])
-    },
-  )
+    })
+    await click(page, 'SFTP')
+    await page.getByLabel('远端文件路径').fill('remote.txt')
+    await click(page, '下载')
+    await expect(page.getByText(truncated ? '未完成' : '已完成', { exact: true })).toBeVisible()
+    const value = await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory()
+      const handle = await root.getFileHandle('local.txt')
+      return (await handle.getFile()).text()
+    })
+    expect(value).toBe(truncated ? 'original content' : 'abc')
+    expect(api.checks).toBe(api.failedChecks + 1)
+    expect(api.data).toEqual(['download'])
+  })
 }
 test('a dismissed native save picker never creates a task', async ({ page }) => {
   const { api } = await fixture(page, ['download'])

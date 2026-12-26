@@ -13,6 +13,8 @@ export function statusText(job: Task, t: Translate) {
         : t('传输中', 'Transferring')
     case 'committing':
       return t('正在提交', 'Committing')
+    case 'confirming':
+      return t('正在核对下载', 'Verifying download')
     case 'saving':
       return t('正在保存', 'Saving')
     case 'checking':
@@ -49,6 +51,11 @@ export function detailText(job: Task, t: Translate) {
     return t(
       '暂未查到任务。查询状态只读。选择核对后，服务器会返回已有任务的状态，或阻止原请求稍后创建任务。未确认前请勿重试。',
       'No task found yet. Verify status is read-only. The second action checks for an existing task and blocks the original request if it has not arrived. Wait for confirmation before retrying.',
+    )
+  if (job.phase === 'review' && job.operation === 'download')
+    return t(
+      '未保存文件。请查询状态，等任务结束后重新下载。',
+      'No copy was saved. Check the status and download again after the task ends.',
     )
   if (job.phase === 'review')
     return t(
