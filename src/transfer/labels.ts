@@ -73,7 +73,15 @@ export function detailText(job: Task, t: Translate) {
     case 'lost':
       return t('连接已中断。', 'Connection interrupted.')
     case 'limit':
-      return t('文件超过可用大小限制。', 'The file exceeds the available size limit.')
+      return t(
+        '文件超过设备上限或本页可用暂存空间，未保存。',
+        'The file exceeds the device limit or available staging space. No copy was saved.',
+      )
+    case 'changed':
+      return t(
+        '文件大小已变化，未保存。请刷新目录后重新下载。',
+        'The file size changed. No copy was saved. Refresh the folder before downloading again.',
+      )
     case 'save':
       return t(
         '未能保存完整文件，请检查本地权限和剩余空间。',

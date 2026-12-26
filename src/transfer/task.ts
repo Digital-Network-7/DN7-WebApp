@@ -25,7 +25,15 @@ export type Phase =
   | 'uncertain'
   | 'staged'
 type Issue =
-  'grant' | 'denied' | 'invalid' | 'save' | 'incomplete' | 'limit' | 'lost' | 'not-created'
+  | 'grant'
+  | 'denied'
+  | 'invalid'
+  | 'save'
+  | 'incomplete'
+  | 'limit'
+  | 'changed'
+  | 'lost'
+  | 'not-created'
 export type Selection =
   | { operation: 'list'; path: string }
   | { operation: 'upload'; path: string; file: File }
@@ -76,15 +84,17 @@ export class Task {
   readonly key = crypto.randomUUID()
   readonly operation: Operation
   readonly path: string
-  private size?: bigint
-  readonly limit: bigint
+  private readonly selectedBytes?: bigint
+  private readonly authorizedBytes: bigint
+  private readonly saveLimit: bigint
+  private downloadBytes?: bigint
+  private reservation = 0n
   get total() {
-    return this.size
+    return this.downloadBytes ?? this.selectedBytes
   }
   get reserved() {
-    return this.buffered && (this.active || this.blob) ? (this.size ?? this.limit) : 0n
+    return this.reservation
   }
-  readonly buffered: boolean
   phase: Phase = 'authorizing'
   issue?: Issue
   transferred = 0n
@@ -115,20 +125,20 @@ export class Task {
     this.operation = selection.operation
     this.path = selection.path
     this.selection = selection
-    this.buffered = selection.operation === 'download' && !selection.handle
     const basic = {
       device_id: target.device_id,
       identity_id: target.identity_id,
       path: selection.path,
     }
     if (selection.operation === 'upload') ensure(Number.isSafeInteger(selection.file.size))
-    this.limit = BigInt(target.max_bytes)
+    this.authorizedBytes = BigInt(target.max_bytes)
+    this.saveLimit = this.authorizedBytes
     if (selection.operation === 'download' && !selection.handle) {
       const available = selection.available ?? BigInt(memoryLimit)
       ensure(available >= 0n && available <= BigInt(memoryLimit))
-      if (available < this.limit) this.limit = available
+      if (available < this.saveLimit) this.saveLimit = available
     }
-    this.size =
+    this.selectedBytes =
       selection.operation === 'upload'
         ? BigInt(selection.file.size)
         : selection.operation === 'list'
@@ -136,7 +146,10 @@ export class Task {
           : selection.bytes === undefined
             ? undefined
             : BigInt(decimal.parse(selection.bytes))
-    if (this.size !== undefined) ensure(this.size >= 0n && this.size <= this.limit)
+    if (this.selectedBytes !== undefined)
+      ensure(this.selectedBytes >= 0n && this.selectedBytes <= this.saveLimit)
+    if (selection.operation === 'download' && !selection.handle)
+      this.reservation = this.selectedBytes ?? this.saveLimit
     this.intent = intent(
       target,
       selection.operation === 'upload'
@@ -172,7 +185,9 @@ export class Task {
       record,
       this.intent.request,
       this.remoteId,
-      this.size ?? this.limit,
+      // A listing is a snapshot. The Server can legitimately have sent more
+      // bytes than that snapshot or than this browser was able to save.
+      this.operation === 'download' ? this.authorizedBytes : this.selectedBytes!,
       this.record,
     )
     this.remoteId = record.transfer_id
@@ -209,31 +224,28 @@ export class Task {
   }
   private resolve(record: Status) {
     this.apply(record)
+    const localIssue =
+      this.issue === 'save' || this.issue === 'limit' || this.issue === 'changed'
+        ? this.issue
+        : undefined
     switch (record.phase) {
       case 'cancelled':
         this.set('cancelled')
         break
       case 'failed':
-        this.set(
-          'failed',
-          this.issue === 'save' || this.issue === 'limit' ? this.issue : 'incomplete',
-        )
+        this.set('failed', localIssue ?? 'incomplete')
         break
       case 'succeeded':
         // An authority can confirm publication of an upload. Remote delivery
         // alone cannot prove a complete local file or a verified directory.
         if (this.operation === 'upload') this.set(this.sent ? 'succeeded' : 'uncertain')
-        else
-          this.set(
-            'failed',
-            this.issue === 'save' || this.issue === 'limit' ? this.issue : 'incomplete',
-          )
+        else this.set('failed', localIssue ?? 'incomplete')
         break
       case 'uncertain':
         this.set('uncertain')
         break
       default:
-        this.set('review', 'lost')
+        this.set('review', localIssue ?? 'lost')
     }
   }
   private cancelRemote(id: string) {
@@ -325,6 +337,7 @@ export class Task {
     const input = this.selection!
     this.selection = undefined
     if (this.cancelled) {
+      this.reservation = 0n
       this.set('cancelled')
       return
     }
@@ -357,14 +370,21 @@ export class Task {
       } else {
         ensure(input.operation === 'download')
         const length = decimal.safeParse(result.response.headers.get('Content-Length'))
-        ensure(length.success)
-        const actual = BigInt(length.data)
-        if (actual > this.limit) {
-          this.issue = 'limit'
+        if (!length.success) {
+          void result.response.body?.cancel().catch(() => {})
           throw new ProtocolFault()
         }
-        ensure(this.size === undefined || this.size === actual)
-        this.size = actual
+        const actual = BigInt(length.data)
+        if (
+          actual > this.saveLimit ||
+          (this.selectedBytes !== undefined && this.selectedBytes !== actual)
+        ) {
+          this.issue = actual > this.saveLimit ? 'limit' : 'changed'
+          void result.response.body?.cancel().catch(() => {})
+          throw new ProtocolFault()
+        }
+        this.downloadBytes = actual
+        if (!input.handle) this.reservation = actual
         saving = true
         sink = await output(input.handle, actual)
         saving = false
@@ -388,6 +408,7 @@ export class Task {
         return
       }
       if (sink) await sink.abort().catch(() => {})
+      this.reservation = 0n
       const refusal = !this.receivedGrant && creationRefusal(error)
       if (refusal) {
         this.set('failed', refusal)

@@ -83,6 +83,35 @@ it('reserves a shared buffer budget, frees a dismissed Blob, and drops staged da
   expect(queue.snapshot().focus).toBeUndefined()
   expect(api.issue).toHaveBeenCalledTimes(2)
 })
+it('releases the buffer after a size refusal and never reserves it again for a status lookup', async () => {
+  const { queue, api } = setup()
+  const large = memoryLimit + 1
+  api.status
+    .mockRejectedValueOnce(new ApiProblem('network'))
+    .mockResolvedValueOnce(report('download'))
+    .mockResolvedValueOnce(report('download', 'succeeded', large))
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(download(new Uint8Array(), large))
+      .mockResolvedValueOnce(download()),
+  )
+  await queue.start(host, direct)
+  const refused = queue.snapshot().jobs[0]!
+  await vi.waitFor(() => expect(refused.phase).toBe('review'))
+  expect(queue.available).toBe(BigInt(memoryLimit))
+  await queue.start(host, { ...direct, path: 'other' })
+  await vi.waitFor(() => expect(queue.snapshot().jobs[0]?.phase).toBe('staged'))
+  const check = refused.verify()
+  expect(queue.available).toBe(BigInt(memoryLimit) - 3n)
+  await check
+  expect(refused.phase).toBe('failed')
+  expect(refused.blob).toBeUndefined()
+  expect(queue.blocked(host, direct.path)).toBe(false)
+  expect(render(queue, 'en')).toContain('available')
+  expect(render(queue, 'zh-CN')).toContain('可用')
+})
 it('does not authorize after a picker outlives the device grant or sign-out', async () => {
   const { queue, api } = setup()
   queue.invalidate(catalog)

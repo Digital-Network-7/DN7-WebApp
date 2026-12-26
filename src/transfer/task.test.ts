@@ -263,7 +263,13 @@ it.each(['short', 'surplus', 'changed', 'no approval', 'write', 'close'])(
     const task = new Task(target, { ...get, handle }, api, vi.fn())
     await task.start()
     expect(task.phase).toBe('failed')
-    expect(task.issue).toBe(problem === 'write' || problem === 'close' ? 'save' : 'incomplete')
+    expect(task.issue).toBe(
+      problem === 'write' || problem === 'close'
+        ? 'save'
+        : problem === 'changed'
+          ? 'changed'
+          : 'incomplete',
+    )
     if (problem !== 'changed') expect(stream.abort).toHaveBeenCalledOnce()
     if (problem !== 'close') expect(stream.close).not.toHaveBeenCalled()
     expect(fetch).toHaveBeenCalledOnce()
@@ -309,11 +315,46 @@ it('bounds the no-picker fallback by the reserved budget even for a download wit
   expect(await task.blob?.text()).toBe('***')
   const full = new Task(target, { ...direct, available: 2n }, api, vi.fn())
   await full.start()
-  expect(full.phase).toBe('review')
+  expect(full.phase).toBe('failed')
+  expect(full.issue).toBe('limit')
   expect(full.blob).toBeUndefined()
   expect(full.reserved).toBe(0n)
   await expect(output(undefined, BigInt(memoryLimit) + 1n)).rejects.toThrow()
   expect(() => new Task(target, { ...get, available: 2n }, api, vi.fn())).toThrow()
+})
+it('refuses changed bytes locally but accepts valid larger status records within the grant', async () => {
+  const api = control('download')
+  api.status
+    .mockResolvedValueOnce(report('download', 'streaming', 4, 2))
+    .mockResolvedValueOnce(report('download', 'succeeded', 5, 3))
+  const { handle } = local()
+  const response = download(new Uint8Array(5), 5)
+  const fetch = vi.fn().mockResolvedValue(response)
+  vi.stubGlobal('fetch', fetch)
+  const task = new Task({ ...target, max_bytes: '5' }, { ...get, handle }, api, vi.fn())
+  await task.start()
+  expect(task.phase).toBe('review')
+  expect(task.record?.confirmed_bytes).toBe('4')
+  expect(task.transferred).toBe(0n)
+  expect(task.total).toBe(3n)
+  expect(response.bodyUsed).toBe(true)
+  await task.verify()
+  expect(task.phase).toBe('failed')
+  expect(task.issue).toBe('changed')
+  expect(task.record?.confirmed_bytes).toBe('5')
+  expect(handle.createWritable).not.toHaveBeenCalled()
+  expect(fetch).toHaveBeenCalledOnce()
+})
+it('does not accept a record above the device limit after rejecting a changed download', async () => {
+  const api = control('download')
+  api.status.mockResolvedValue(report('download', 'succeeded', 6))
+  const task = new Task({ ...target, max_bytes: '5' }, get, api, vi.fn())
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(download(new Uint8Array(6), 6)))
+  await task.start()
+  expect(task.phase).toBe('review')
+  expect(task.record).toBeUndefined()
+  expect(task.blob).toBeUndefined()
+  expect(task.reserved).toBe(0n)
 })
 it('splits oversized reads into sequential writes of at most 64 KiB', async () => {
   const data = new Uint8Array(131073)

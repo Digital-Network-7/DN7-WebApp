@@ -33,6 +33,7 @@ async function fixture(
     outcome: 'succeeded' as Status['phase'],
     hold: false,
     dropped: false,
+    downloadBody: 'abc',
     truncated: false,
     revision: 1,
     capabilities: 0,
@@ -97,7 +98,10 @@ async function fixture(
     if (cancel) measurements.deletes++
     else measurements.checks++
     const phase = cancel ? 'cancelled' : measurements.outcome
-    const size = op.operation === 'upload' ? Number(op.upload_bytes) : 3
+    const size =
+      op.operation === 'upload'
+        ? Number(op.upload_bytes)
+        : Buffer.byteLength(measurements.downloadBody)
     return route.fulfill({
       json: {
         ...report(
@@ -129,10 +133,10 @@ async function fixture(
         headers: {
           ...headers,
           'Content-Type': 'application/octet-stream',
-          'Content-Length': '3',
+          'Content-Length': String(Buffer.byteLength(measurements.downloadBody)),
           'X-DN7-Transfer-Id': id,
         },
-        body: Buffer.from(measurements.truncated ? 'ab' : 'abc'),
+        body: Buffer.from(measurements.truncated ? 'ab' : measurements.downloadBody),
       })
     expect(req.method()).toBe('PUT')
     expect(sent['content-type']).toBe('application/octet-stream')
@@ -194,6 +198,23 @@ test('browses literal names, skips links, stages verified bytes and releases mem
   expect(api.requests.map((r) => r.path)).toEqual(['', item, '', literal])
   await click(page, '移除任务 ' + literal)
   await expect(page.getByText('暂无文件任务')).toBeVisible()
+})
+test('ends a changed download without publishing it and permits another selection', async ({
+  page,
+}) => {
+  const { api } = await fixture(page)
+  await click(page, 'SFTP')
+  await expect(page.getByText(literal, { exact: true })).toBeVisible()
+  api.downloadBody = 'grown'
+  await click(page, '下载 ' + literal)
+  await expect(page.getByText(/文件大小已变化/)).toBeVisible()
+  await expect(button(page, '保存到本机')).toHaveCount(0)
+  await click(page, '移除任务 ' + literal)
+  await page.getByRole('button', { name: /SFTP Workspace/ }).click()
+  api.downloadBody = 'abc'
+  await click(page, '下载 ' + literal)
+  await expect(button(page, '保存到本机')).toBeVisible()
+  expect(api.data).toEqual(['list', 'download', 'download'])
 })
 test('requires confirmation, handles zero bytes and forbids an existing destination', async ({
   page,
