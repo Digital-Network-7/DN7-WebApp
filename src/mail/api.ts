@@ -46,10 +46,15 @@ export function mailApi(session: Session, signal: AbortSignal) {
   function empty(path: string, data?: unknown) {
     return read('account/' + path, z.undefined(), post(data), undefined, 204)
   }
-  async function decision(path: string, target: Approval, mutation?: Write) {
-    const result = await read('mail/' + path, wire.removal, mutation)
+  async function decision(
+    path: string,
+    target: Approval,
+    write?: { mutation: Write; state: 'prepared' | 'committed' },
+  ) {
+    const result = await read('mail/' + path, wire.removal, write?.mutation)
     requireMatch(
-      result.message_id === target.message_id &&
+      (!write || result.state === write.state) &&
+        result.message_id === target.message_id &&
         result.revision === target.revision &&
         result.operation_id === target.operation_id,
     )
@@ -125,17 +130,15 @@ export function mailApi(session: Session, signal: AbortSignal) {
       return result
     },
     prepare: (target: Approval, proof: Proof) =>
-      decision(
-        'messages/' + identity(target.message_id) + '/removal',
-        target,
-        post({ operation_id: identity(target.operation_id), ...proof }, target.revision),
-      ),
+      decision('messages/' + identity(target.message_id) + '/removal', target, {
+        mutation: post({ operation_id: identity(target.operation_id), ...proof }, target.revision),
+        state: 'prepared',
+      }),
     commit: (target: Approval) =>
-      decision(
-        'removals/' + identity(target.operation_id),
-        target,
-        post({ message_id: identity(target.message_id) }, target.revision),
-      ),
+      decision('removals/' + identity(target.operation_id), target, {
+        mutation: post({ message_id: identity(target.message_id) }, target.revision),
+        state: 'committed',
+      }),
     reconcile: (target: Approval) => decision('removals/' + identity(target.operation_id), target),
   }
 }

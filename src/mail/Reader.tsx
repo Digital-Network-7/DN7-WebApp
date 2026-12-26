@@ -27,10 +27,11 @@ import {
   type Folder,
   type Listing,
   type Overview,
+  type Removal as Decision,
   type Summary,
 } from './schema'
 import type { Update } from './api'
-import { Removal } from './Removal'
+import { Removal, RemovalCheck, type RemovalState } from './Removal'
 import { explain, useMailTask } from './task'
 
 const inbox: Filter = { folder: 'inbox', query: '' }
@@ -47,15 +48,16 @@ const marks = {
 function bytes(n: number) {
   return size(BigInt(n))
 }
-type Screen = { item: Detail; part: number; removing?: boolean }
+type Screen = { item: Detail; part: number; removing?: boolean; approval?: Decision }
 type Props = {
   session: Session
   signOut: SignOut
   box: Overview
   lock: () => void
   onChange: () => void
+  removal: RemovalState
 }
-export function Reader({ session, signOut, box, lock, onChange }: Props) {
+export function Reader({ session, signOut, box, lock, onChange, removal }: Props) {
   const { t, lang } = useLocale()
   const names: Record<Folder, string> = {
     inbox: t('收件箱', 'Inbox'),
@@ -74,6 +76,7 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
   }
   const current = history[history.length - 1]!
   const [screen, setScreen] = useState<Screen>()
+  const { pending, remember } = removal
   const [dates, setDates] = useState(false)
   const [dateError, setDateError] = useState(false)
   const [notice, setNotice] = useState('')
@@ -153,10 +156,36 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
     return name && name !== '.' && name !== '..' ? name : t('未命名附件', 'Unnamed attachment')
   }
   const item = screen?.item.message
+  function received(result: Decision, detail = screen?.item) {
+    remember(undefined)
+    if (result.state === 'prepared' && detail) {
+      setScreen({ item: detail, part: 0, removing: true, approval: result })
+      return
+    }
+    query(history)
+    onChange()
+    setNotice(
+      result.state === 'committed'
+        ? t('邮件已移除。', 'Message removed.')
+        : t('确认已失效，未执行移除。', 'Approval expired. The message was not removed.'),
+    )
+  }
   const filter = current.folder
   return (
     <>
       {error != null && <Problem>{explain(error, t)}</Problem>}
+      {pending && (
+        <RemovalCheck
+          pending={pending}
+          busy={busy}
+          run={run}
+          received={received}
+          discard={() => {
+            remember(undefined)
+            query(history)
+          }}
+        />
+      )}
       {notice && (
         <p className="mail-notice" role="status">
           {notice}
@@ -287,7 +316,7 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
                 type="button"
                 key={row.id}
                 aria-current={row.id === item?.id ? 'true' : undefined}
-                disabled={busy}
+                disabled={busy || row.id === pending?.message_id}
                 className={row.read ? '' : 'new'}
                 onClick={() => select(row)}
               >
@@ -384,8 +413,8 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
                           {t('恢复邮件', 'Restore')}
                         </button>
                         <button
-                          disabled={busy}
                           className="mail-warn"
+                          disabled={busy || !!pending}
                           onClick={() => setScreen({ ...screen, removing: true })}
                         >
                           {t('永久移除', 'Remove permanently')}
@@ -429,20 +458,20 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
                 {bytes(item.size)}
               </div>
               {screen.removing ? (
-                <Removal
-                  item={item}
-                  busy={busy}
-                  run={run}
-                  done={() => {
-                    query(history)
-                    onChange()
-                    setNotice(t('邮件已移除。', 'Message removed.'))
-                  }}
-                  cancel={() => {
-                    cancel()
-                    setScreen({ ...screen, removing: false })
-                  }}
-                />
+                !pending && (
+                  <Removal
+                    item={item}
+                    status={screen.approval}
+                    busy={busy}
+                    run={run}
+                    received={received}
+                    remember={remember}
+                    cancel={() => {
+                      cancel()
+                      select(item)
+                    }}
+                  />
+                )
               ) : (
                 <>
                   {screen.item.attachments.map((file, i) => (

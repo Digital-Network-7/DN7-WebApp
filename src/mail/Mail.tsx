@@ -7,17 +7,19 @@ import { useLocale } from '../ui/locale'
 import type { Overview, Protection as Status } from './schema'
 import { Protection } from './Protection'
 import { Reader } from './Reader'
+import type { RemovalState } from './Removal'
 import { elapsed, stamp } from '../api/clock'
 import { explain, useMailTask } from './task'
 import './mail.css'
 
 interface Props {
   session: Session
+  removal: RemovalState
   signOut: SignOut
   dismiss: () => void
 }
 type State = { status: Status; box?: Overview; at: ReturnType<typeof stamp> }
-export default function Mail({ session, signOut, dismiss }: Props) {
+export default function Mail({ session, signOut, dismiss, removal }: Props) {
   const { t } = useLocale()
   const [state, setState] = useState<State>()
   const [replace, setReplace] = useState(false)
@@ -186,6 +188,7 @@ export default function Mail({ session, signOut, dismiss }: Props) {
         <>
           <Reader
             key={box.address_revision}
+            removal={removal}
             session={session}
             box={box}
             signOut={signOut}

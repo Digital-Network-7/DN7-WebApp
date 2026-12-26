@@ -239,6 +239,31 @@ it('sends an exact revision and CSRF token and does not accept a different mutat
   expect(options.headers.get('X-CSRF-Token')).toBe(auth.csrf_token)
   expect(options.method).toBe('PUT')
 })
+it('accepts removal decisions only at the expected step and binds lookups to the same operation', async () => {
+  const target = {
+    message_id: id,
+    operation_id: 'fb86d4cc-67c0-409f-b6f3-0dff2be02bad',
+    revision: 2,
+  }
+  const prepared = { ...target, expires_at: 1900000090, state: 'prepared' }
+  const committed = { ...prepared, state: 'committed' }
+  const fetch = vi.fn()
+  for (const result of [committed, prepared, { ...committed, operation_id: id }, committed])
+    fetch.mockResolvedValueOnce(Response.json(result)).mockResolvedValueOnce(Response.json(auth))
+  vi.stubGlobal('fetch', fetch)
+  await expect(
+    api().prepare(target, { current_password: 'test', code: '123456' }),
+  ).rejects.toMatchObject({ code: 'invalid_response' })
+  await expect(api().commit(target)).rejects.toMatchObject({ code: 'invalid_response' })
+  await expect(api().reconcile(target)).rejects.toMatchObject({ code: 'invalid_response' })
+  await expect(api().reconcile(target)).resolves.toEqual(committed)
+  for (const i of [4, 6]) {
+    const [path, options] = fetch.mock.calls[i]!
+    expect(path).toBe('/api/v1/mail/removals/' + target.operation_id)
+    expect(options.method).toBe('GET')
+    expect(options.body).toBeUndefined()
+  }
+})
 it('refuses noncanonical IDs before constructing a path', async () => {
   const fetch = vi.fn()
   vi.stubGlobal('fetch', fetch)

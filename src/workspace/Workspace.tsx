@@ -2,6 +2,7 @@ import { HostKeyPanel } from '../hostkeys/HostKeyPanel'
 import { sameReview } from '../hostkeys/model'
 import { useHostKey } from '../hostkeys/useHostKey'
 import type { Destination } from '../snippets/model'
+import type { PendingRemoval } from '../mail/Removal'
 import { usePlan } from '../account/usePlan'
 import { Account } from '../account/Account'
 import { MiniLink } from '../account/MiniLinkDialog'
@@ -287,6 +288,7 @@ export function Workspace({ session, signOut }: Props) {
   const [accountOpen, setAccountOpen] = useState(false)
   const [networksOpen, setNetworksOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState<'rail' | 'account'>()
+  const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval>()
   const [email, setEmail] = useState(session.user.email)
   const latestName = useRef<Pick<Profile, 'revision' | 'name'> | null>(null)
   const acceptName = useCallback(({ revision, name }: Profile) => {
@@ -721,6 +723,7 @@ export function Workspace({ session, signOut }: Props) {
         >
           <InboxDialog
             key={email}
+            removal={{ pending: pendingRemoval, remember: setPendingRemoval }}
             session={accountSession}
             signOut={signOut}
             dismiss={() => {

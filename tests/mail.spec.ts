@@ -51,6 +51,125 @@ async function inbox(page: Page) {
   await page.reload()
   await button(page, '个人收件箱').click()
 }
+async function removal(page: Page, lost: 'prepare' | 'commit') {
+  const message = { ...row, folder: 'trash' }
+  const calls = {
+    prepare: 0,
+    commit: 0,
+    check: 0,
+    detail: 0,
+    operation: '',
+    invalid: false,
+    early: false,
+  }
+  const decision = (state: string) => ({
+    operation_id: calls.operation,
+    message_id: row.id,
+    revision: row.revision,
+    expires_at: 1900000090,
+    state,
+  })
+  await page.route('**/api/v1/mail/search', (route) => {
+    const show = route.request().postDataJSON().folder === 'trash' && !calls.commit
+    return route.fulfill({ json: { items: show ? [message] : [], next_cursor: null } })
+  })
+  await page.route('**/api/v1/mail/messages/' + row.id, (route) => {
+    calls.detail++
+    return route.fulfill({ json: { message, text: 'private body', parts: 1, attachments: [] } })
+  })
+  await page.route('**/api/v1/mail/messages/' + row.id + '/removal', (route) => {
+    calls.prepare++
+    calls.operation = route.request().postDataJSON().operation_id
+    return lost === 'prepare' ? route.abort() : route.fulfill({ json: decision('prepared') })
+  })
+  await page.route('**/api/v1/mail/removals/*', (route) => {
+    expect(
+      route
+        .request()
+        .url()
+        .endsWith('/' + calls.operation),
+    ).toBe(true)
+    if (route.request().method() === 'POST') {
+      calls.commit++
+      return lost === 'commit' ? route.abort() : route.fulfill({ json: decision('committed') })
+    }
+    expect(route.request().method()).toBe('GET')
+    calls.check++
+    const status = decision(calls.commit && !calls.early ? 'committed' : 'prepared')
+    return route.fulfill({ json: calls.invalid ? { ...status, revision: 99 } : status })
+  })
+  await inbox(page)
+  await button(page, '回收站').click()
+  await page.locator('.mail-rows button').first().click()
+  await expect(page.getByText('private body')).toBeVisible()
+  await button(page, '永久移除').click()
+  await page.getByLabel('当前密码').fill('test password')
+  await page.getByLabel('验证器动态码').fill('123456')
+  await button(page, '验证移除请求').click()
+  if (lost === 'commit') await button(page, '确认永久移除').click()
+  await expect(button(page, '查询处理结果')).toBeEnabled()
+  return calls
+}
+
+test('an unknown permanent removal keeps its original check across navigation and reopening', async ({
+  page,
+}) => {
+  const calls = await removal(page, 'commit')
+  await expect(button(page, '返回邮件')).toHaveCount(0)
+  await button(page, '返回列表').click()
+  await expect(page.getByText('private body')).toHaveCount(0)
+  await expect(button(page, '永久移除')).toHaveCount(0)
+  await expect(button(page, '查询处理结果')).toBeEnabled()
+  await button(page, '刷新邮件').click()
+  await button(page, '关闭').click()
+  await button(page, '个人收件箱').click()
+  await expect(button(page, '查询处理结果')).toBeEnabled()
+  expect(calls.check).toBe(0)
+  calls.invalid = true
+  await button(page, '查询处理结果').click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(button(page, '查询处理结果')).toBeEnabled()
+  calls.invalid = false
+  await button(page, '查询处理结果').click()
+  await expect(page.getByText('邮件已移除。')).toBeVisible()
+  await expect(button(page, '查询处理结果')).toHaveCount(0)
+  expect(calls).toMatchObject({ prepare: 1, commit: 1, check: 2, detail: 1 })
+})
+
+test('an early status while a removal commit is in flight cannot reopen confirmation', async ({
+  page,
+}) => {
+  const calls = await removal(page, 'commit')
+  calls.early = true
+  await button(page, '查询处理结果').click()
+  await expect(page.getByText(/最终确认已发出/)).toBeVisible()
+  await expect(button(page, '确认永久移除')).toHaveCount(0)
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await expect(button(page, '查询处理结果')).toHaveCount(0)
+  await button(page, '重新检查').click()
+  await expect(button(page, '查询处理结果')).toBeEnabled()
+  calls.early = false
+  await button(page, '查询处理结果').click()
+  await expect(page.getByText('邮件已移除。')).toBeVisible()
+  expect(calls).toMatchObject({ prepare: 1, commit: 1, check: 2, detail: 1 })
+})
+
+test('a lost removal preparation rechecks the message and still requires explicit confirmation', async ({
+  page,
+}) => {
+  const calls = await removal(page, 'prepare')
+  await button(page, '关闭').click()
+  await button(page, '个人收件箱').click()
+  await expect(button(page, '查询处理结果')).toBeEnabled()
+  await button(page, '查询处理结果').click()
+  await expect(button(page, '确认永久移除')).toBeEnabled()
+  await expect(page.getByText('private body')).toHaveCount(0)
+  expect(calls).toMatchObject({ prepare: 1, commit: 0, check: 1, detail: 2 })
+  await button(page, '确认永久移除').click()
+  await expect(page.getByText('邮件已移除。')).toBeVisible()
+  expect(calls.commit).toBe(1)
+})
+
 test('shows safe names for historical BOM-only or dot labels without changing message size', async ({
   page,
 }) => {

@@ -18,6 +18,11 @@ export function explain(error: unknown, t: Translate) {
       return t('收件箱已锁定，请重新验证。', 'The inbox is locked. Verify again.')
     case 'address_changed':
       return t('地址已改变。请重新载入工作台。', 'Your address changed. Reload the workspace.')
+    case 'removal_pending':
+      return t(
+        '最终确认已发出，处理结果尚未更新。请稍后再次查询。',
+        'Final confirmation was sent. Check again later for the outcome.',
+      )
     case 'version_conflict':
     case 'operation_conflict':
       return t('内容已变化，请刷新后再操作。', 'The record changed. Refresh before trying again.')

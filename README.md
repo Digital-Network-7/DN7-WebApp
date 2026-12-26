@@ -87,6 +87,7 @@ An unlock applies to the current login for up to ten minutes. **Lock inbox** end
 - Read plain text in blocks. Attachment names, sizes and quarantine state are visible. No remote content loads. Sending, public email receipt and attachment downloads are disabled.
 - Older subjects and quarantined filenames may contain a leading or trailing byte-order mark. The reader hides these marks and uses a placeholder for an empty subject or a filename that becomes empty, a single dot or two dots. Storage checks use the original UTF-8 bytes.
 - Restore from trash to the previous folder. Permanent removal requires a password, an unused authenticator code and a final confirmation. If the response is lost, use **Check result** for that operation. Retained messages still count towards storage.
+- The current workspace remembers one unresolved removal in memory across folder changes, inbox refreshes, locking and reopening. After unlocking, check that operation before starting another removal. If only verification was sent, you can discard it. Once final confirmation has been sent, checks are read-only. Reloading the entire page or signing out clears the reference.
 
 Run the private browser tests with a matching Server binary. The ephemeral test adapter handles only synthetic messages.
 
