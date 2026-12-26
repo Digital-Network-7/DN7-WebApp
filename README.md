@@ -58,6 +58,8 @@ The meter compares confirmed high-speed consumption with the current plan only w
 
 ## Private networks
 
+If an expiry review falls during a rejected duplicate-name creation, the page refreshes the inventory once and preserves the name error. The write is never repeated. An unknown write result still requires an explicit refresh.
+
 Use the network icon in the local workspace for [private network configuration](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/networks.md). Choose a fixed region at creation. Free allows one mainland network. Pro and Ultra allow two and five across both regions. The network limit is independent of device count.
 
 Check expiry notices and use **Retention order** to preview immediate changes and the effect of a downgrade. The Server checks the region before applying the chosen order. Frozen configurations are retained without using a slot. If another tab changes a network or a write cannot be confirmed, refresh before trying again. The hosted API has no network editor. Device admission and traffic forwarding are still disabled.

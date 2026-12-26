@@ -12,17 +12,19 @@ export function nextReview(value: Inventory) {
 
 export function useNetworks(session: Session, signOut: SignOut) {
   const pending = useRef<AbortController | null>(null)
+  const missedReview = useRef(false)
   const [busy, setBusy] = useState<'read' | 'write'>()
   const [data, setData] = useState<Inventory>()
   const [error, setError] = useState<unknown>()
   const [saved, setSaved] = useState<Change['kind']>()
   const run = useCallback(
-    (write?: { before: Inventory; change: Change }) => {
+    function request(write?: { before: Inventory; change: Change }, preserveError = false) {
       if (pending.current) return
       const job = new AbortController()
       pending.current = job
+      missedReview.current = false
       setBusy(write ? 'write' : 'read')
-      setError(undefined)
+      if (!preserveError) setError(undefined)
       setSaved(undefined)
       void readNetworks(session, job.signal, write).then(
         (snapshot) => {
@@ -43,12 +45,15 @@ export function useNetworks(session: Session, signOut: SignOut) {
           // Uncertain completion or a stale inventory requires an explicit read.
           // Never repeat a change after a dropped response.
           const duplicate =
-            write &&
+            write?.change.kind === 'create' &&
             error instanceof ApiProblem &&
             error.status === 409 &&
             error.code === 'network_name_taken'
           if (!duplicate) setData(undefined)
           setError(error)
+          // Only a name conflict retains the same inventory, so its consumed
+          // timer would never be replaced. Refresh once and keep the form error.
+          if (duplicate && missedReview.current) request(undefined, true)
         },
       )
     },
@@ -75,7 +80,10 @@ export function useNetworks(session: Session, signOut: SignOut) {
     // Relative to the Server observation. Recheck long deadlines in bounded
     // intervals so they can never overflow the browser's signed timer.
     const timer = setTimeout(
-      () => run(),
+      () => {
+        if (pending.current) missedReview.current = true
+        else run()
+      },
       Math.min((due - data.observed_at) * 1000 + 150, 6 * 3600_000),
     )
     return () => clearTimeout(timer)
