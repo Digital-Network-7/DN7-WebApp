@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Check, Trash2, Plus, X } from 'lucide-react'
-import { ApiProblem, devices, identities } from '../api/client'
+import { ApiProblem, devices, identities, unconfirmedWrite } from '../api/client'
 import { describe } from '../api/problems'
 import type { Catalog, Device, Identity, NewDevice, NewIdentity, Session } from '../api/models'
 import { Busy, Dialog, Problem } from '../ui/common'
@@ -233,9 +233,13 @@ export function Editor({ state, session, catalog, dismiss, saved, reload, signOu
   const conflict =
     error instanceof ApiProblem &&
     ['version_conflict', 'not_found', 'invalid_identity'].includes(error.code)
+  // A create allocates a fresh ID on Server. Names may legitimately repeat,
+  // so a later list read cannot prove which request created a matching item.
+  const unconfirmed =
+    state.action !== 'delete' && !state.item && error !== null && unconfirmedWrite(error)
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (blocked || busy || conflict) return
+    if (blocked || busy || conflict || unconfirmed) return
     const form = new FormData(e.currentTarget)
     const get = (field: string) => String(form.get(field) ?? '').trim()
     setError(null)
@@ -287,7 +291,7 @@ export function Editor({ state, session, catalog, dismiss, saved, reload, signOu
   return (
     <Dialog title={title} dismiss={dismiss} locked={busy}>
       <form method="post" onSubmit={submit} autoComplete="off">
-        <fieldset className="editor" disabled={busy}>
+        <fieldset className="editor" disabled={busy || unconfirmed}>
           {state.action === 'save-device' ? (
             <DeviceFields
               item={state.item}
@@ -321,14 +325,25 @@ export function Editor({ state, session, catalog, dismiss, saved, reload, signOu
             </div>
           )}
         </fieldset>
-        {error || invalid ? <Problem>{invalid ?? describe(error, t)}</Problem> : null}
+        {unconfirmed ? (
+          <Problem>
+            {t(
+              '创建结果尚未确认。服务器可能已经保存了这条记录。请先刷新列表核对详情，避免重复创建。',
+              'Creation is unconfirmed. The record may already be saved. Refresh the list and check its details before creating another.',
+            )}
+          </Problem>
+        ) : error || invalid ? (
+          <Problem>{invalid ?? describe(error, t)}</Problem>
+        ) : null}
         <footer>
           <button className="secondary" type="button" disabled={busy} onClick={dismiss}>
             {t('取消', 'Cancel')}
           </button>
-          {conflict ? (
+          {conflict || unconfirmed ? (
             <button type="button" className="primary" onClick={reload}>
-              {t('刷新列表', 'Refresh list')}
+              {unconfirmed
+                ? t('刷新列表核对', 'Refresh and check list')
+                : t('刷新列表', 'Refresh list')}
             </button>
           ) : (
             !blocked && (

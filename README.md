@@ -34,6 +34,8 @@ Open [localhost:5173](http://localhost:5173) in a current browser. Keep the host
 
 If an identity was linked while the list was loading, the device editor may show **Linked identity not loaded**. Saving other changes preserves the original link. Cancel and refresh to inspect it, or explicitly select **No identity** to unlink.
 
+If a device or identity creation is unconfirmed, the form keeps your entries visible and prevents resubmission. Choose **Refresh and check list** to close the form and review saved details. A matching name alone cannot confirm the result. You can deliberately create a separate record with the same name.
+
 Identity profiles contain metadata only. Never paste a real SSH password or private key into a field. SSH and file tasks have independent permissions. Agent enrollment alone does not grant either.
 
 ## Account and personal plans

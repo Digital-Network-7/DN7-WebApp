@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { authenticate, catalog, devices, identities, logout, me } from './client'
+import {
+  ApiProblem,
+  authenticate,
+  catalog,
+  devices,
+  identities,
+  logout,
+  me,
+  unconfirmedWrite,
+} from './client'
 import type { Session, NewDevice } from './models'
 
 const one = '11111111-1111-4111-8111-111111111111'
@@ -84,6 +93,25 @@ describe('same-origin requests', () => {
   ])('rejects malformed session metadata', async (body) => {
     http.mockResolvedValueOnce(Response.json(body))
     await expect(me()).rejects.toMatchObject({ code: 'invalid_response' })
+  })
+  it('requires a creation acknowledgement and separates unknown results from explicit rejections', async () => {
+    http.mockResolvedValueOnce(Response.json(original, { status: 200 }))
+    await expect(devices.save(session, target)).rejects.toMatchObject({ code: 'invalid_response' })
+    expect(http).toHaveBeenCalledOnce()
+    for (const error of [
+      new ApiProblem('network'),
+      new ApiProblem('timeout'),
+      new ApiProblem('unavailable', 503),
+      new ApiProblem('timeout', 408),
+      new ApiProblem('invalid_response'),
+    ])
+      expect(unconfirmedWrite(error)).toBe(true)
+    for (const error of [
+      new ApiProblem('invalid_input', 400),
+      new ApiProblem('invalid_identity', 409),
+      new ApiProblem('rate_limited', 429),
+    ])
+      expect(unconfirmedWrite(error)).toBe(false)
   })
   it('sanitizes server errors and never retries a write automatically', async () => {
     http.mockResolvedValueOnce(new Response('do-not-reflect', { status: 500 }))

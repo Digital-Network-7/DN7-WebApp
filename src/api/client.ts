@@ -203,12 +203,18 @@ function resource<T extends { id: string; version: number }, Input>(
 ) {
   return {
     async save(session: Session, data: Input, existing?: T) {
-      const response = await request(existing ? path + '/' + existing.id : path, schema, {
-        method: existing ? 'PUT' : 'POST',
-        data,
-        csrf: session.csrf_token,
-        version: existing?.version,
-      })
+      const response = await request(
+        existing ? path + '/' + existing.id : path,
+        schema,
+        {
+          method: existing ? 'PUT' : 'POST',
+          data,
+          csrf: session.csrf_token,
+          version: existing?.version,
+        },
+        undefined,
+        existing ? undefined : { status: 201 },
+      )
       if (existing && (existing.id !== response.id || response.version <= existing.version))
         throw new ApiProblem('invalid_response')
       return response

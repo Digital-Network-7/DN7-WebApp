@@ -155,6 +155,52 @@ test('preserves a newly linked identity missing from an earlier page until expli
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(writes).toEqual([linked, null])
 })
+for (const path of ['devices', 'identities']) {
+  test('requires a list check after a lost create response for ' + path, async ({ page }) => {
+    await mockCatalog(page)
+    const items: unknown[] = []
+    const methods: string[] = []
+    await page.route('**/api/v1/' + path, (route) => {
+      const req = route.request()
+      methods.push(req.method())
+      if (req.method() === 'GET') return route.fulfill({ json: { items, next_cursor: null } })
+      expect(req.method()).toBe('POST')
+      const created = {
+        ...req.postDataJSON(),
+        version: 1,
+        id: '46664444-4444-4444-8444-44444444444' + items.length,
+      }
+      items.push(created)
+      if (items.length === 1) return route.abort()
+      return route.fulfill({ status: 201, json: created })
+    })
+    const device = path === 'devices'
+    const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click()
+    const name = page.getByLabel(device ? '设备名称' : '身份名称')
+    await page.goto('/')
+    if (!device) await click('身份')
+    async function create() {
+      await click(device ? '添加设备' : '新建身份')
+      await name.fill('duplicate allowed')
+      await page
+        .getByLabel(device ? '主机地址' : 'SSH 用户名')
+        .fill(device ? 'test.invalid' : 'operator')
+      await click('保存')
+    }
+    await create()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('alert')).toContainText('创建结果尚未确认')
+    await expect(name).toHaveValue('duplicate allowed')
+    await expect(dialog.getByRole('button', { name: '保存' })).toHaveCount(0)
+    await dialog.locator('form').evaluate((form) => (form as HTMLFormElement).requestSubmit())
+    await dialog.getByRole('button', { name: '刷新列表核对' }).click()
+    await expect(page.getByRole('heading', { name: 'duplicate allowed' })).toBeVisible()
+    expect(methods).toEqual(['GET', 'POST', 'GET'])
+    await create()
+    await expect(dialog).toHaveCount(0)
+    expect(methods).toEqual(['GET', 'POST', 'GET', 'POST'])
+  })
+}
 test('failed writes never clear a draft or display arbitrary server text', async ({ page }) => {
   await mockCatalog(page)
   await page.route('**/api/v1/devices/*', (route) =>
