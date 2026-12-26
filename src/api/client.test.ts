@@ -38,6 +38,30 @@ afterEach(() => {
 })
 
 describe('same-origin requests', () => {
+  it('keeps exact SSH usernames through creation and updates and rejects invalid ones before dispatch', async () => {
+    const data = { name: identity.name, kind: identity.kind }
+    for (const username of [' ops', 'a\u2069b', '\ud800', '漢'.repeat(65)]) {
+      for (const previous of [undefined, identity])
+        await expect(
+          identities.save(session, { ...data, username }, previous),
+        ).rejects.toMatchObject({
+          code: 'invalid_input',
+        })
+    }
+    expect(http).not.toHaveBeenCalled()
+    const names = ['\ufeff漢\ufeff', '𠮷'.repeat(64)]
+    for (const [index, username] of names.entries()) {
+      const reply = { ...identity, username, version: identity.version + index }
+      http.mockResolvedValueOnce(Response.json(reply, { status: index ? 200 : 201 }))
+      const result = await identities.save(
+        session,
+        { ...data, username },
+        index ? identity : undefined,
+      )
+      expect(result.username).toBe(username)
+      expect(JSON.parse(String(http.mock.calls[index]?.[1]?.body)).username).toBe(username)
+    }
+  })
   it('keeps account data out of auth URLs, redirects, referrers and caches', async () => {
     http.mockResolvedValueOnce(Response.json(session))
     await authenticate('login', 'u@example.invalid', 'only-in-body')
@@ -137,6 +161,24 @@ describe('same-origin requests', () => {
 })
 
 describe('catalog consistency', () => {
+  it('validates SSH usernames on every page without changing valid Unicode scalars', async () => {
+    const valid = ['漢'.repeat(22), '𠮷'.repeat(64), 'e\u0301'.repeat(32), '\ufeffa\ufeff']
+    const invalid = ['', 'x ', '\u00a0x', 'x\u0085', 'x\u202e', '\u2066', '\udc00', 'a'.repeat(65)]
+    for (const username of [...valid, ...invalid]) {
+      http.mockImplementation(async (url) => {
+        if (url === '/api/v1/auth/me') return Response.json(session)
+        if (url === '/api/v1/devices') return Response.json({ items: [], next_cursor: null })
+        if (url === '/api/v1/identities')
+          return Response.json({ items: [{ ...identity, id: one }], next_cursor: one })
+        if (url === '/api/v1/identities?after=' + one)
+          return Response.json({ items: [{ ...identity, username }], next_cursor: null })
+        throw new Error('unexpected URL')
+      })
+      if (valid.includes(username))
+        expect((await catalog(session)).identities[1]?.username).toBe(username)
+      else await expect(catalog(session)).rejects.toMatchObject({ code: 'invalid_response' })
+    }
+  })
   function snapshots(second: unknown, confirmation: Session = session) {
     http.mockImplementation(async (url) => {
       if (url === '/api/v1/devices') return Response.json({ items: [original], next_cursor: one })

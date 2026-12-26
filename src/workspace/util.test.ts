@@ -28,6 +28,22 @@ describe('device input', () => {
     expect(validate({ ...target, name: '🚀'.repeat(81) }, t)).toBeTruthy()
     expect(validate({ name: 'user', kind: 'private_key', username: 'a\tb' }, t)).toBeTruthy()
   })
+  it('validates SSH logins as entered, counting Unicode scalars and excluding whitespace and controls', () => {
+    const check = (username: string) => validate({ name: 'ops', kind: 'password', username }, t)
+    for (const value of ['漢'.repeat(22), '𠮷'.repeat(64), 'e\u0301'.repeat(32), '\ufeffa\ufeff'])
+      expect(check(value)).toBeNull()
+    for (const value of [
+      '',
+      ' x',
+      'a\u3000b',
+      'x\u0085',
+      'x\u202e',
+      '\u2069',
+      '\ud800',
+      '𠮷'.repeat(65),
+    ])
+      expect(check(value)).toContain('SSH')
+  })
   it('normalizes tags without discarding labels beyond the limit', () => {
     expect(readTags(' qa,qa，亚洲, ,Linux ')).toEqual(['qa', '亚洲', 'Linux'])
     expect(

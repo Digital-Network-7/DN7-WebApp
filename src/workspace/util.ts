@@ -1,4 +1,10 @@
-import type { Device, Identity, NewDevice, NewIdentity } from '../api/models'
+import {
+  validSshUsername,
+  type Device,
+  type Identity,
+  type NewDevice,
+  type NewIdentity,
+} from '../api/models'
 import type { Translate } from '../ui/locale'
 
 export type Category = 'devices' | 'identities'
@@ -52,7 +58,7 @@ export function validate(data: NewDevice | NewIdentity, t: Translate): string | 
   if (!data.name || characters(data.name) > 80)
     return t('名称需要 1–80 个字符。', 'Use 1–80 characters for the name.')
   if ('username' in data) {
-    if (!data.username || characters(data.username) > 64 || /\s|\p{Cc}/u.test(data.username))
+    if (!validSshUsername(data.username))
       return t(
         'SSH 用户名需要 1–64 个字符，不能包含空格。',
         'Use 1–64 characters without spaces for the SSH username.',

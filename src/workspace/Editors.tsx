@@ -268,9 +268,12 @@ export function Editor({ state, session, catalog, dismiss, saved, reload, signOu
         const item = await devices.save(session, data, state.item)
         saved({ kind: 'devices', item }, false)
       } else {
+        // Read the exact DOM value. FormData replaces lone surrogates before
+        // validation and the general text helper trims significant characters.
+        const login = e.currentTarget.elements.namedItem('username')
         const data: NewIdentity = {
           name: get('name'),
-          username: get('username'),
+          username: login instanceof HTMLInputElement ? login.value : '',
           kind: get('kind') === 'password' ? 'password' : 'private_key',
         }
         const problem = validate(data, t)

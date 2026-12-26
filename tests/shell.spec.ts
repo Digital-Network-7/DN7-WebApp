@@ -155,6 +155,42 @@ test('preserves a newly linked identity missing from an earlier page until expli
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(writes).toEqual([linked, null])
 })
+test('SSH login input is checked before trimming or replacing unpaired surrogates', async ({
+  page,
+}) => {
+  await mockCatalog(page)
+  const writes: string[] = []
+  await page.route('**/api/v1/identities', (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ json: { items: [], next_cursor: null } })
+    const data = route.request().postDataJSON()
+    writes.push(data.username)
+    return route.fulfill({
+      status: 201,
+      json: { ...data, id: '45544444-4444-4444-8444-444444444444', version: 1 },
+    })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: '身份', exact: true }).first().click()
+  await page.getByRole('button', { name: '新建身份', exact: true }).first().click()
+  await page.getByLabel('身份名称').fill('ops')
+  const input = page.getByLabel('SSH 用户名')
+  const dialog = page.getByRole('dialog')
+  const save = dialog.getByRole('button', { name: '保存' })
+  await input.fill(' ops ')
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('SSH 用户名')
+  await input.evaluate((field: HTMLInputElement) => {
+    field.value = 'a' + String.fromCharCode(0xd800)
+  })
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('SSH 用户名')
+  expect(writes).toEqual([])
+  await input.fill('\ufeffops\ufeff')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toEqual(['\ufeffops\ufeff'])
+})
 for (const path of ['devices', 'identities']) {
   test('requires a list check after a lost create response for ' + path, async ({ page }) => {
     await mockCatalog(page)

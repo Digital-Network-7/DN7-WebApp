@@ -9,6 +9,7 @@ import {
   identitySchema,
   pageSchema,
   sessionSchema,
+  validSshUsername,
   type Catalog,
   type Device,
   type Identity,
@@ -236,9 +237,11 @@ export async function usageHistory(session: Session, limit: WindowSize, signal: 
 function resource<T extends { id: string; version: number }, Input>(
   path: string,
   schema: z.ZodType<T>,
+  valid?: (data: Input) => boolean,
 ) {
   return {
     async save(session: Session, data: Input, existing?: T) {
+      if (valid && !valid(data)) throw new ApiProblem('invalid_input', 400)
       const response = await request(
         existing ? path + '/' + existing.id : path,
         schema,
@@ -264,4 +267,6 @@ function resource<T extends { id: string; version: number }, Input>(
   }
 }
 export const devices = resource<Device, NewDevice>('devices', deviceSchema)
-export const identities = resource<Identity, NewIdentity>('identities', identitySchema)
+export const identities = resource<Identity, NewIdentity>('identities', identitySchema, (data) =>
+  validSshUsername(data.username),
+)
