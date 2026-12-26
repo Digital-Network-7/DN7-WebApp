@@ -1,0 +1,180 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Network } from './model'
+import { available, changeRequest, pageSchema, review, type Review } from './requests'
+import { decodeSnapshot } from '../api/wire'
+
+const id = (n: number) => '33f449e4-23dd-47a8-8b88-' + String(n).padStart(12, '0')
+const session = {
+  user: { id: id(10), email: 'user@example.invalid', plan: 'free' as const },
+  csrf_token: 'bound',
+}
+const network: Network = {
+  id: id(1),
+  region: 'mainland',
+  name: 'Lab',
+  created_at: 1,
+  revision: 2,
+  keep_rank: null,
+  state: 'eligible',
+  on_expiry: null,
+}
+const inventory = {
+  revision: 4,
+  plan: 'free',
+  limit: 1,
+  remaining: 0,
+  ends_at: null,
+  observed_at: 10,
+  notice_days: null,
+  items: [network],
+  forwarding: false,
+}
+const entry = (n: number) => ({
+  device_id: id(100 + n),
+  agent_id: id(n),
+  device_name: 'Lab',
+  requested_at: 4,
+  delivery: 'pending' as const,
+})
+const page = {
+  network_id: network.id,
+  revision: 4,
+  forwarding: false as const,
+  items: [entry(2)],
+  next: null,
+}
+const current: Review = { network, page }
+const signal = () => new AbortController().signal
+const target = entry(3)
+const add = { item: target, requested: true }
+const changed = {
+  network_id: network.id,
+  revision: 5,
+  forwarding: false,
+  device_id: target.device_id,
+  agent_id: target.agent_id,
+  requested: true,
+}
+const responses = (...values: unknown[]) => {
+  const client = vi.fn()
+  for (const value of values) client.mockResolvedValueOnce(Response.json(value))
+  vi.stubGlobal('fetch', client)
+  return client
+}
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+it('accepts only canonical bounded cursor pages with one installation for each device', () => {
+  const full = { ...page, items: Array.from({ length: 64 }, (_, i) => entry(i + 1)), next: id(64) }
+  expect(pageSchema.parse(full)).toEqual(full)
+  for (const invalid of [
+    { ...full, next: id(6) },
+    { ...full, items: [...full.items, entry(65)] },
+    { ...page, next: id(2) },
+    { ...page, items: [entry(3), entry(2)] },
+    { ...page, items: [entry(2), entry(2)] },
+    { ...page, items: [entry(1), { ...entry(2), device_id: id(101) }] },
+    { ...page, items: [{ ...entry(1), delivery: 'connected' }] },
+    { ...page, forwarding: true },
+    { ...page, items: [{ ...entry(1), device_name: 'A\u202eB' }] },
+    { ...page, relay: 'private' },
+  ])
+    expect(pageSchema.safeParse(invalid).success).toBe(false)
+  expect(() =>
+    decodeSnapshot(
+      JSON.stringify(page).replace('"delivery":', '"delivery":"acknowledged","delivery":'),
+      pageSchema,
+    ),
+  ).toThrow()
+})
+
+it('binds the response to the requested network, inventory version, cursor and browser login', async () => {
+  const client = responses(inventory, session, page, session)
+  await expect(review(session, network.id, signal(), id(1), 4)).resolves.toEqual(current)
+  expect(client.mock.calls[2]![0]).toBe(
+    '/api/v1/networks/' + network.id + '/requests?after=' + id(1),
+  )
+  for (const wrong of [
+    { ...page, network_id: id(4) },
+    { ...page, revision: 5 },
+    { ...page, items: [entry(1)] },
+  ]) {
+    responses(inventory, session, wrong, session)
+    await expect(review(session, network.id, signal(), id(1), 4)).rejects.toThrow()
+  }
+  responses(inventory, session, page, { ...session, csrf_token: 'other' })
+  await expect(review(session, network.id, signal())).rejects.toMatchObject({ status: 401 })
+  const invalid = responses()
+  await expect(review(session, '../devices', signal())).rejects.toThrow()
+  await expect(review(session, network.id, signal(), '?after=bad')).rejects.toThrow()
+  expect(invalid).not.toHaveBeenCalled()
+})
+
+it('requires a matching ready installation, not just the same logical device', async () => {
+  const device = (n: number) => ({
+    device_id: id(100 + n),
+    agent_id: id(n),
+    device_name: 'Lab',
+    online: true,
+  })
+  const route = (n: number) => ({ device_id: id(100 + n), agent_id: id(n), ready: true })
+  responses(
+    { enabled: true, items: [device(2), device(3), device(4)] },
+    { items: [route(2), route(3), { ...route(4), agent_id: id(8) }] },
+    session,
+  )
+  await expect(available(session, current, signal())).resolves.toEqual([
+    { device_id: id(103), agent_id: id(3), device_name: 'Lab' },
+  ])
+})
+
+it('sends only the confirmed binding and version, never accepts another installation or a grant', async () => {
+  const client = responses(changed, session)
+  await expect(changeRequest(session, current, add, signal())).resolves.toBe(5)
+  const [url, opts] = client.mock.calls[0]!
+  expect(url).toBe('/api/v1/networks/' + network.id + '/requests')
+  expect(opts.method).toBe('PUT')
+  expect(opts.headers.get('If-Match')).toBe('"4"')
+  expect(opts.headers.get('X-CSRF-Token')).toBe(session.csrf_token)
+  expect(JSON.parse(opts.body)).toEqual({
+    device_id: id(103),
+    agent_id: id(3),
+    requested: true,
+    confirm: true,
+  })
+  for (const wrong of [
+    { agent_id: id(4) },
+    { device_id: id(104) },
+    { requested: false },
+    { revision: 7 },
+    { network_id: id(4) },
+    { forwarding: true },
+  ]) {
+    responses({ ...changed, ...wrong }, session)
+    await expect(changeRequest(session, current, add, signal())).rejects.toThrow()
+  }
+})
+
+it('permits withdrawal while frozen, refuses stale decisions and never retries a lost write', async () => {
+  const frozen: Review = { ...current, network: { ...network, state: 'frozen_limit' } }
+  const client = responses()
+  await expect(changeRequest(session, frozen, add, signal())).rejects.toThrow()
+  await expect(
+    changeRequest(session, current, { item: entry(2), requested: true }, signal()),
+  ).rejects.toThrow()
+  await expect(
+    changeRequest(session, current, { item: target, requested: false }, signal()),
+  ).rejects.toThrow()
+  expect(client).not.toHaveBeenCalled()
+  responses({ ...changed, requested: false, device_id: id(102), agent_id: id(2) }, session)
+  await expect(
+    changeRequest(session, frozen, { item: entry(2), requested: false }, signal()),
+  ).resolves.toBe(5)
+  const lost = responses().mockRejectedValueOnce(new TypeError())
+  await expect(changeRequest(session, current, add, signal())).rejects.toMatchObject({
+    code: 'network',
+  })
+  expect(lost).toHaveBeenCalledTimes(1)
+})

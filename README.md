@@ -58,6 +58,8 @@ Use the network icon in the local workspace for [private network configuration](
 
 Check expiry notices and use **Retention order** to preview immediate changes and the effect of a downgrade. The Server checks the region before applying the chosen order. Frozen configurations are retained without using a slot. If another tab changes a network or a write cannot be confirmed, refresh before trying again. The hosted API has no network editor. Device admission and traffic forwarding are still disabled.
 
+Open **Requests** to select an installation with confirmed standby. Check its name and Agent ID before submitting. Server checks the region. Refresh to see whether Relay has acknowledged the change. A receipt confirms the notice only. You can withdraw a request after the network freezes or the device disconnects.
+
 ## Personal inbox
 
 For a [local inbox on Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/mail.md), sign in with a verified DN7 address and open **Personal inbox** in the sidebar or Account. Add the key to a time-based authenticator, verify a fresh code, then store all ten recovery codes offline. Enter the separate confirmation string within ten minutes. Replacing the set immediately cancels old codes and inbox unlocks.
@@ -252,6 +254,8 @@ DN7_AGENT_BIN_DIR=../DN7-Agent/target/debug npm run e2e:agent
 The suite starts two temporary foreground installations and a private database. It transfers each short code through a private pipe, verifies the full ID and name in the browser, confirms replacement and checks retirement after each revocation. Use `DN7_BROWSER=firefox` to repeat the flow with Firefox. The default suite leaves host metrics off and verifies the owner cannot enable history without local sampling. On an isolated Linux test runner, set `DN7_TEST_AGENT_METRICS=1` to explicitly enable the second installation’s real metrics. The browser confirms consent, waits for a recorded heartbeat, opens the week view, then stops recording. This mode suppresses screenshots. The browser tests cover synthetic telemetry from [Core Agent V1](tests/agent-v1.json), including missing and malformed values.
 
 For the standby check, add `DN7_ROUTE_RELAY=../DN7-Relay/target/debug/dn7-relay` to the same command. Use local builds with `--routes` support on Agent and its provisioner, `--routes-dir` on Server and `--local-routes` on Relay. Keep ports 17446, 18446 and 19092 free. The suite verifies the first Agent can be online before Relay starts, confirms standby on the replacement, checks a separate account sees no routes and verifies revocation on a mobile viewport.
+
+Set `DN7_TEST_NETWORKS=1` alongside the standby option and reserve loopback port 18448 to check the dedicated network receiver. The same suite tests delayed receipts, withdrawal and manual recovery when the browser loses a reply after the Server commits.
 
 ## Related projects
 

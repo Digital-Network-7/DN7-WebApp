@@ -234,3 +234,42 @@ dialog.net-dialog {
     flex: auto;
   }
 }
+
+.net-dialog .net-requests .net-toolbar {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.net-dialog .net-device-link,
+.net-dialog .net-requests .link {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 5px;
+  font-size: 13px;
+}
+.net-requests .net-balance > div {
+  flex: 1;
+  min-width: 0;
+}
+.net-requests .net-balance > svg {
+  color: var(--blue);
+}
+.net-requests .net-list .secondary {
+  min-height: 38px;
+}
+.net-requests .net-confirm p {
+  margin: 10px 0 0;
+}
+.net-requests .net-name {
+  overflow-wrap: anywhere;
+}
+.net-requests .net-help {
+  display: block;
+}
+@media (max-width: 380px) {
+  .net-dialog .net-device-link {
+    font-size: 12px;
+  }
+  .net-dialog .net-movers {
+    gap: 0;
+  }
+}

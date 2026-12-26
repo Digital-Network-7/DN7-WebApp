@@ -12,6 +12,8 @@ import { withBrowser } from './fixture.mjs'
 const agent = process.env.DN7_AGENT_BIN_DIR
 const server = process.env.DN7_LIVE_SERVER
 const relay = process.env.DN7_ROUTE_RELAY
+const liveNetworks = process.env.DN7_TEST_NETWORKS === '1'
+if (liveNetworks && !relay) throw Error('Network notices need the loopback Relay')
 const liveMetrics = process.env.DN7_TEST_AGENT_METRICS === '1'
 if (liveMetrics && process.platform !== 'linux')
   throw Error('Real Agent metrics require an isolated Linux host')
@@ -189,6 +191,63 @@ async function exercise(page) {
     await expect(main.getByRole('button', { name: /连接|文件/ })).toHaveCount(0)
     process.stdout.write(
       'Verified online without Relay, confirmed standby on mobile and independent owner isolation\n',
+    )
+  }
+  if (liveNetworks) {
+    await click('私有网络')
+    await click('新建私网')
+    await page.getByLabel('私网名称').fill('Studio')
+    await click('确认创建')
+    await click('设备申请 Studio')
+    await expect(dialog.getByText('暂无设备申请')).toBeVisible()
+    await click('选择待命设备')
+    await expect(dialog.getByText('Studio NAS 2')).toBeVisible()
+    await click('申请')
+    await click('取消')
+    await click('申请')
+    await click('确认申请')
+    await expect(dialog.getByText('等待节点回执')).toBeVisible()
+    await read('notices', 'notices')
+    await expect(async () => {
+      await click('刷新申请')
+      await expect(dialog.getByText('节点已确认通知')).toBeVisible({ timeout: 1200 })
+    }).toPass({ timeout: 15000 })
+    await expect(dialog.getByText(/设备仍不能通过私网互通/)).toBeVisible()
+    expect(
+      await dialog.evaluate((node) =>
+        [node, ...node.querySelectorAll('li, fieldset')].every(
+          (el) => el.scrollWidth <= el.clientWidth + 1,
+        ),
+      ),
+    ).toBe(true)
+    if (process.env.DN7_TEST_NETWORK_SHOTS) {
+      await dialog.screenshot({ path: process.env.DN7_TEST_NETWORK_SHOTS + '/receipt.png' })
+    }
+    await click('撤回')
+    await click('确认撤回')
+    await expect(dialog.getByText('暂无设备申请')).toBeVisible()
+    await click('返回私网')
+    await click('设备申请 Studio')
+    await click('选择待命设备')
+    await click('申请')
+    let writes = 0
+    await page.route('**/api/v1/networks/*/requests', async (route) => {
+      if (route.request().method() !== 'PUT') return route.continue()
+      writes++
+      const reply = await route.fetch()
+      expect(reply.status()).toBe(200)
+      await route.abort()
+    })
+    await click('确认申请')
+    await expect(dialog.getByText(/系统不会自动重试/)).toBeVisible()
+    await click('刷新申请')
+    await expect(dialog.getByText('Studio NAS 2')).toBeVisible()
+    expect(writes).toBe(1)
+    await page.unroute('**/api/v1/networks/*/requests')
+    await click('关闭')
+    await expect(main.locator('.agent-standby')).toHaveText('待命已确认')
+    process.stdout.write(
+      'Verified pending and acknowledged network notices, withdrawal and recovery after a lost reply.\n',
     )
   }
   if (!process.env.CI && !liveMetrics) {

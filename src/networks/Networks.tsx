@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { Requests } from './DeviceRequests'
 import { RefreshCw } from 'lucide-react'
 import { type Session, type SignOut } from '../api/models'
 import { ApiProblem } from '../api/client'
@@ -28,15 +30,25 @@ function explain(error: unknown, t: Translate) {
   return describe(error, t)
 }
 
-export default function Networks({
-  session,
-  dismiss,
-  signOut,
-}: {
+type Props = {
   session: Session
   dismiss: () => void
   signOut: SignOut
-}) {
+}
+export default function Networks(props: Props) {
+  const [selected, select] = useState<string>()
+  return selected ? (
+    <Requests {...props} id={selected} back={() => select(undefined)} />
+  ) : (
+    <Overview {...props} devices={select} />
+  )
+}
+function Overview({
+  session,
+  dismiss,
+  signOut,
+  devices,
+}: Props & { devices: (id: string) => void }) {
   const { t } = useLocale()
   const { busy, data, error, saved, run } = useNetworks(session, signOut)
   return (
@@ -78,7 +90,11 @@ export default function Networks({
         {error !== undefined && <Problem>{explain(error, t)}</Problem>}
         {data ? (
           <fieldset disabled={!!busy} key={data.revision} className="net-editor">
-            <Content data={data} save={(change) => run({ before: data, change })} />
+            <Content
+              data={data}
+              devices={devices}
+              save={(change) => run({ before: data, change })}
+            />
           </fieldset>
         ) : (
           !busy && (

@@ -4,7 +4,7 @@ import { decimal, ensure, timestamp, uuid } from '../api/wire'
 const duration = z.int().positive().max(0xffffffff)
 const count = decimal
 const positive = count.refine((n) => n !== '0')
-const displayName = z
+export const displayName = z
   .string()
   .min(1)
   .refine(

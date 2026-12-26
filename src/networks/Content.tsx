@@ -126,8 +126,10 @@ function Rows({
   data,
   mode,
   setMode,
+  devices,
 }: {
   data: Inventory
+  devices: (id: string) => void
   mode: Mode
   setMode: (mode: Mode) => void
 }) {
@@ -203,12 +205,22 @@ function Rows({
                 </IconButton>
               </div>
             ) : (
-              <IconButton
-                label={t('删除 ', 'Delete ') + item.name}
-                action={() => setMode({ kind: 'remove', target: item })}
-              >
-                <Trash2 size={16} />
-              </IconButton>
+              <div className="net-movers">
+                <button
+                  type="button"
+                  className="link net-device-link"
+                  aria-label={t('设备申请 ', 'Device requests for ') + item.name}
+                  onClick={() => devices(item.id)}
+                >
+                  {t('设备申请', 'Requests')}
+                </button>
+                <IconButton
+                  label={t('删除 ', 'Delete ') + item.name}
+                  action={() => setMode({ kind: 'remove', target: item })}
+                >
+                  <Trash2 size={16} />
+                </IconButton>
+              </div>
             )}
           </li>
         )
@@ -217,7 +229,15 @@ function Rows({
   )
 }
 
-export function Content({ data, save }: { data: Inventory; save: (change: Change) => void }) {
+export function Content({
+  data,
+  save,
+  devices,
+}: {
+  data: Inventory
+  save: (change: Change) => void
+  devices: (id: string) => void
+}) {
   const { t, lang } = useLocale()
   const [mode, setMode] = useState<Mode>({ kind: 'home' })
   const back = () => setMode({ kind: 'home' })
@@ -267,8 +287,8 @@ export function Content({ data, save }: { data: Inventory; save: (change: Change
       {mode.kind === 'home' && (
         <p className="hint">
           {t(
-            '当前仅保存配置，尚未开放设备接入与流量转发。',
-            'Configuration only. Devices and traffic forwarding are not enabled yet.',
+            '可保存配置和设备申请，尚未开放私网互通。',
+            'Save configurations and device requests. Network traffic is not enabled yet.',
           )}
         </p>
       )}
@@ -305,7 +325,7 @@ export function Content({ data, save }: { data: Inventory; save: (change: Change
               )}
             </p>
           )}
-          <Rows data={data} mode={mode} setMode={setMode} />
+          <Rows data={data} mode={mode} setMode={setMode} devices={devices} />
           {mode.kind === 'order' ? (
             <div className="net-actions">
               <button className="link" onClick={() => setMode({ kind: 'order', ids: [] })}>

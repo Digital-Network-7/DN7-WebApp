@@ -112,7 +112,12 @@ def exercise(server, bindir, root, relay):
     if relay:
         for port in (18446, 17446, 19092):
             available(port)
+    networks = os.environ.get("DN7_TEST_NETWORKS") == "1"
     flags = ["--routes"] if relay else []
+    if networks:
+        require(relay)
+        available(18448)
+        flags.append("--networks")
     route_args = ["--routes-dir", setup / "server-routes"] if relay else []
     with child(bindir / "examples" / "provision", setup, "--second", *flags) as init:
         require(init.wait(timeout=10) == 0)
@@ -141,7 +146,13 @@ def exercise(server, bindir, root, relay):
         )
         retired(first, setup / "agent")
         send("second")
+        if networks:
+            receive("notices")
+            receiver = scope.enter_context(child(relay, "--local-networks", setup / "relay-network"))
+            send("notices")
         receive("revoked")
+        if networks:
+            require(receiver.poll() is None)
         retired(second, setup / "agent2")
         send("done")
 
