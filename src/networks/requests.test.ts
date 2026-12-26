@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Network } from './model'
 import { available, changeRequest, pageSchema, review, type Review } from './requests'
 import { decodeSnapshot } from '../api/wire'
+import { stamp } from '../api/clock'
 
 const id = (n: number) => '33f449e4-23dd-47a8-8b88-' + String(n).padStart(12, '0')
 const session = {
@@ -43,7 +44,7 @@ const page = {
   items: [entry(2)],
   next: null,
 }
-const current: Review = { network, page, after: '' }
+const current: Review = { network, page, after: '', at: stamp(), validFor: 300_000 }
 const signal = () => new AbortController().signal
 const target = entry(3)
 const add = { item: target, requested: true }
@@ -62,6 +63,7 @@ const responses = (...values: unknown[]) => {
   return client
 }
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
@@ -94,6 +96,7 @@ it('binds the response to the requested network, inventory version, cursor and b
   const client = responses(inventory, session, page, session)
   await expect(review(session, network.id, signal(), id(1), 4)).resolves.toEqual({
     ...current,
+    at: expect.any(Object),
     after: id(1),
   })
   expect(client.mock.calls[2]![0]).toBe(
@@ -115,6 +118,30 @@ it('binds the response to the requested network, inventory version, cursor and b
   expect(invalid).not.toHaveBeenCalled()
 })
 
+it('bounds a device review by the observed plan end and blocks stale choices and writes', async () => {
+  vi.useFakeTimers()
+  const pro = { ...session, user: { ...session.user, plan: 'pro' as const } }
+  const paid = {
+    ...inventory,
+    plan: 'pro',
+    limit: 2,
+    remaining: 1,
+    ends_at: 12,
+    items: [{ ...network, on_expiry: 'eligible' }],
+  }
+  const client = responses(paid, pro, page, pro)
+  const view = await review(pro, network.id, signal())
+  expect(view.validFor).toBe(2000)
+  vi.advanceTimersByTime(2000)
+  await expect(available(pro, view, signal())).rejects.toMatchObject({ status: 412 })
+  await expect(changeRequest(pro, view, add, signal())).rejects.toMatchObject({ status: 412 })
+  expect(client).toHaveBeenCalledTimes(4)
+  responses({ ...paid, ends_at: 2_000_000_000 }, pro, page, pro)
+  const renewed = await review(pro, network.id, signal())
+  expect(renewed.validFor).toBe(300_000)
+  vi.setSystemTime(renewed.at.wall - 1)
+  await expect(changeRequest(pro, renewed, add, signal())).rejects.toMatchObject({ status: 412 })
+})
 it('requires a matching ready installation, not just the same logical device', async () => {
   const device = (n: number) => ({
     device_id: id(100 + n),

@@ -76,6 +76,8 @@ Open **Requests** to select an installation with confirmed standby. Check its na
 
 When requests span multiple pages, the picker checks up to 128 online installations against Server's list of unrequested devices and the current standby report. Older Servers or a changed list may prevent selection. Refresh or withdraw an existing request without loading every page.
 
+While Device requests is visible, it checks membership at expiry and at least every five minutes. Restoring the tab or going back online also refreshes requests. Review your selection again after a refresh. A failed submission is never retried automatically.
+
 ## Personal inbox
 
 For a [local inbox on Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/mail.md), sign in with a verified DN7 address and open **Personal inbox** in the sidebar or Account. Add the key to a time-based authenticator, verify a fresh code, then store all ten recovery codes offline. Enter the separate confirmation string within ten minutes. Replacing the set immediately cancels old codes and inbox unlocks.

@@ -104,6 +104,118 @@ test('checks standby candidates across request pages and keeps withdrawals on an
   ])
 })
 
+for (const phase of ['confirmation', 'loading', 'write']) {
+  test('refreshes a device request at membership expiry during ' + phase, async ({ page }) => {
+    await page.clock.install()
+    const account = await fixture(page)
+    account.data = example('pro')
+    const id = '37bc4913-9448-4601-b555-f8ff3104a0ad'
+    const device = {
+      device_id: '33f449e4-23dd-47a8-8b88-000000000005',
+      agent_id: '33f449e4-23dd-47a8-8b88-000000000006',
+    }
+    let checks = 0
+    let choices = 0
+    let writes = 0
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const observed = 1800000000
+    let revision = 2
+    await page.route('**/api/v1/networks', (route) => {
+      checks++
+      const expired = revision === 3
+      return route.fulfill({
+        json: {
+          plan: account.data.plan,
+          revision,
+          limit: expired ? 1 : 2,
+          remaining: 1,
+          forwarding: false,
+          observed_at: observed + (revision === 2 ? 0 : 12),
+          ends_at: expired ? null : observed + (revision === 2 ? 10 : 3600),
+          notice_days: expired ? null : 1,
+          items: [
+            {
+              id,
+              region: 'overseas',
+              name: 'West',
+              state: expired ? 'frozen_region' : 'eligible',
+              on_expiry: expired ? null : 'frozen_region',
+              revision: 1,
+              created_at: observed - 1,
+              keep_rank: null,
+            },
+          ],
+        },
+      })
+    })
+    await page.route('**/api/v1/networks/' + id + '/requests', async (route) => {
+      if (route.request().method() === 'PUT') {
+        writes++
+        await held
+        return route.abort()
+      }
+      return route.fulfill({
+        json: {
+          network_id: id,
+          revision,
+          forwarding: false,
+          items: [],
+          next: null,
+        },
+      })
+    })
+    await page.route('**/api/v1/agent/devices', (route) =>
+      route.fulfill({
+        json: { enabled: true, items: [{ ...device, device_name: 'Node', online: true }] },
+      }),
+    )
+    await page.route('**/api/v1/agent/routes', async (route) => {
+      choices++
+      if (phase === 'loading') await held
+      return route.fulfill({ json: { items: [{ ...device, ready: true }] } })
+    })
+    try {
+      await button(page, '私有网络').click()
+      await button(page, '设备申请 West').click()
+      await button(page, '选择待命设备').click()
+      await expect.poll(() => choices).toBeGreaterThan(0)
+      if (phase !== 'loading') {
+        await button(page, '申请').click()
+        await expect(button(page, '确认申请')).toBeEnabled()
+      }
+      if (phase === 'write') {
+        await button(page, '确认申请').click()
+        await expect.poll(() => writes).toBe(1)
+      }
+      revision++
+      account.data = example()
+      await page.clock.fastForward(12000)
+      if (phase === 'write') {
+        expect(checks).toBe(2)
+        release()
+        await expect(page.getByRole('alert')).toContainText('系统不会自动重试')
+        await button(page, '刷新申请').click()
+      }
+      await expect(page.locator('.net-balance')).toContainText('已冻结')
+      release()
+      await expect(button(page, '确认申请')).toHaveCount(0)
+      await expect(button(page, '选择待命设备')).toHaveCount(0)
+      expect(checks).toBe(3)
+      revision++
+      account.data = example('pro')
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))
+      await expect(button(page, '选择待命设备')).toBeEnabled()
+      expect(checks).toBe(4)
+      expect(writes).toBe(phase === 'write' ? 1 : 0)
+    } finally {
+      release()
+    }
+  })
+}
+
 for (const result of ['duplicate', 'unknown']) {
   test(
     'handles a network review due during ' + result + ' create without replay',

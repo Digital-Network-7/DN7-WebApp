@@ -5,7 +5,15 @@ import type { Session, SignOut } from '../api/models'
 import { describe } from '../api/problems'
 import { Busy, IconButton, Dialog, Problem } from '../ui/common'
 import { useLocale, type Translate } from '../ui/locale'
-import { review, available, changeRequest, type Intent, type Review, type Device } from './requests'
+import {
+  review,
+  reviewLeft,
+  available,
+  changeRequest,
+  type Intent,
+  type Review,
+  type Device,
+} from './requests'
 
 type Props = {
   id: string
@@ -57,7 +65,7 @@ function Label({ item }: { item: Device }) {
 
 export function Requests({ id, session, back, dismiss, signOut }: Props) {
   const { t } = useLocale()
-  const active = useRef<AbortController | null>(null)
+  const active = useRef<{ controller: AbortController; choosing: boolean } | null>(null)
   const [current, setCurrent] = useState<Review>()
   const [choices, setChoices] = useState<Device[]>()
   const [intent, setIntent] = useState<Intent>()
@@ -65,11 +73,17 @@ export function Requests({ id, session, back, dismiss, signOut }: Props) {
   const [saved, setSaved] = useState<'added' | 'removed' | 'existing'>()
   const [failure, setFailure] = useState<{ error: unknown; write: boolean; choosing: boolean }>()
   const run = useCallback(
-    (job?: Job) => {
-      if (active.current) return
-      const pending = new AbortController()
+    (action?: Job) => {
+      if (active.current) {
+        // A refresh may replace a slow picker. Writes always settle on their
+        // own and read a new review on success, never replay on failure.
+        if (action || !active.current.choosing) return
+        active.current.controller.abort()
+      }
+      const job = action && reviewLeft(action.current) ? action : undefined
+      const pending = { controller: new AbortController(), choosing: job?.kind === 'choose' }
       active.current = pending
-      const signal = pending.signal
+      const signal = pending.controller.signal
       const write = job?.kind === 'write'
       setFailure(undefined)
       setIntent(undefined)
@@ -91,7 +105,13 @@ export function Requests({ id, session, back, dismiss, signOut }: Props) {
         } else if (job?.kind === 'write') {
           version = await changeRequest(session, job.current, job.intent, signal)
         }
-        const view = await review(session, id, signal, after, version)
+        let view = await review(session, id, signal, after, version)
+        // A slow session check can cross the server's expiry. Re-read once
+        // and fail closed if the new observation is already stale too.
+        if (!reviewLeft(view)) {
+          view = await review(session, id, signal)
+          if (!reviewLeft(view)) throw new ApiProblem('inventory_changed', 412)
+        }
         if (signal.aborted) return
         setCurrent(view)
         if (job?.kind === 'write')
@@ -130,13 +150,25 @@ export function Requests({ id, session, back, dismiss, signOut }: Props) {
     }
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('pageshow', refresh)
+    window.addEventListener('online', refresh)
     return () => {
-      active.current?.abort()
+      active.current?.controller.abort()
       active.current = null
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('pageshow', refresh)
+      window.removeEventListener('online', refresh)
     }
   }, [run])
+  useEffect(() => {
+    if (!current) return
+    const timer = setTimeout(
+      () => {
+        if (!document.hidden) run()
+      },
+      reviewLeft(current) + 150,
+    )
+    return () => clearTimeout(timer)
+  }, [current, run])
   const title = t('设备申请', 'Device requests')
   const network = current?.network
   const frozen = network?.state !== 'eligible'
