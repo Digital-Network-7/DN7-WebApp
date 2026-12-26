@@ -537,3 +537,64 @@ test('confirmed replacement retires the old installation before the directory re
   await expect(button(page, '历史与告警')).toHaveAttribute('aria-expanded', 'false')
   await expect(button(page, '撤销绑定')).toBeEnabled()
 })
+
+test('active alerts open and clear without leaving the selected history page', async ({ page }) => {
+  await page.clock.install()
+  await page.addInitScript(() => localStorage.setItem('dn7.language', 'en'))
+  await fixture(page, [old])
+  const example = snapshot(old)
+  const opened = { ...example.alerts.active[0]!, id: '51' }
+  const paths: string[] = []
+  let active = false
+  await page.route('**/agent/monitoring/**', (route) => {
+    const url = new URL(route.request().url())
+    paths.push(url.search)
+    const report = snapshot(old, periodSchema.parse(url.searchParams.get('period')))
+    report.alerts.active = active ? [opened] : []
+    if (!url.searchParams.has('before')) {
+      report.alerts.recent = Array.from({ length: 20 }, (_, index) => ({
+        ...example.alerts.recent[0]!,
+        id: String(40 - index),
+        kind: 'offline',
+      }))
+      report.alerts.next = '21'
+    }
+    return route.fulfill({ json: report })
+  })
+  await click(page, 'History and alerts')
+  const alerts = page.locator('.monitor-alerts')
+  await alerts.locator('summary').click()
+  await click(page, 'Older alerts')
+  await expect(alerts.getByText('Metrics missing')).toBeVisible()
+  await expect(alerts).toContainText('No active alerts')
+  active = true
+  await page.clock.fastForward(30_100)
+  await expect(alerts.locator('[aria-live="polite"]').getByText('High root disk use')).toBeVisible()
+  await expect(alerts.getByText('Metrics missing')).toBeVisible()
+  active = false
+  await page.clock.fastForward(30_100)
+  await expect(alerts).toContainText('No active alerts')
+  await expect(alerts.getByText('High root disk use')).toHaveCount(0)
+  await click(page, 'Refresh data')
+  await expect(button(page, 'Back to latest')).toBeEnabled()
+  await expect(alerts.getByText('Metrics missing')).toBeVisible()
+  expect(paths).toEqual(['?period=hour', ...Array(4).fill('?period=hour&before=21')])
+  await click(page, '24 hours')
+  await expect(button(page, '24 hours')).toHaveAttribute('aria-pressed', 'true')
+  await expect(alerts.getByText('Metrics missing')).toBeVisible()
+  expect(paths.at(-1)).toBe('?period=day&before=21')
+  await page.route('**/agent/monitoring/**', (route) => route.abort(), { times: 1 })
+  await click(page, 'Refresh data')
+  await expect(page.getByText(/Could not verify monitoring data/)).toBeVisible()
+  await expect(alerts).toHaveCount(0)
+  await click(page, 'Reload')
+  await expect(alerts.getByText('Metrics missing')).toBeVisible()
+  expect(paths.at(-1)).toBe('?period=day&before=21')
+  await click(page, 'Back to latest')
+  await expect(button(page, 'Back to latest')).toHaveCount(0)
+  expect(paths.at(-1)).toBe('?period=day')
+  await click(page, 'Edit thresholds')
+  await page.clock.fastForward(30_100)
+  await expect(page.getByRole('form', { name: 'Edit alert thresholds' })).toBeVisible()
+  expect(paths).toHaveLength(8)
+})

@@ -61,33 +61,35 @@ export function Alerts({
   const recording = report.policy.enabled
   return (
     <div className="monitor-alerts">
-      {recording && (
-        <h3>
-          {active.length > 0 ? (
-            <Bell aria-hidden size={15} />
-          ) : (
-            <CircleCheck aria-hidden size={15} />
-          )}
-          {active.length > 0
-            ? t('当前告警', 'Active alerts') + ' · ' + active.length
-            : t('暂无触发的告警', 'No active alerts')}
-        </h3>
-      )}
-      {active.length > 0 && (
-        <ul className="active">
-          {active.map((a) => (
-            <Entry key={a.id} item={a} />
-          ))}
-        </ul>
-      )}
-      {active.some((a) => a.kind === 'offline' || a.kind === 'no_data') && (
-        <p className="monitor-caption">
-          {t(
-            '数据已中断。此前的资源告警将等待新采样确认恢复。',
-            'Readings are interrupted. Earlier resource alerts need new samples to confirm recovery.',
-          )}
-        </p>
-      )}
+      <div aria-live="polite" aria-atomic="true">
+        {recording && (
+          <h3>
+            {active.length > 0 ? (
+              <Bell aria-hidden size={15} />
+            ) : (
+              <CircleCheck aria-hidden size={15} />
+            )}
+            {active.length > 0
+              ? t('当前告警', 'Active alerts') + ' · ' + active.length
+              : t('暂无触发的告警', 'No active alerts')}
+          </h3>
+        )}
+        {active.length > 0 && (
+          <ul className="active">
+            {active.map((a) => (
+              <Entry key={a.id} item={a} />
+            ))}
+          </ul>
+        )}
+        {active.some((a) => a.kind === 'offline' || a.kind === 'no_data') && (
+          <p className="monitor-caption">
+            {t(
+              '数据已中断。此前的资源告警将等待新采样确认恢复。',
+              'Readings are interrupted. Earlier resource alerts need new samples to confirm recovery.',
+            )}
+          </p>
+        )}
+      </div>
       <details open={paged || undefined}>
         <summary>{t('近七天已结束的告警', 'Closed alerts · 7 days')}</summary>
         {recent.length ? (

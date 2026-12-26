@@ -20,7 +20,7 @@ function useReport({ session, signOut, binding: { agent_id, device_id } }: Props
   const [view, setView] = useState<{ report: Report; query: Query }>()
   const [edit, setEdit] = useState<Edit>()
   const [busy, setBusy] = useState(true)
-  const [problem, setProblem] = useState<Failure>()
+  const [problem, setProblem] = useState<{ kind: Failure; retry: Query }>()
   const active = useRef<AbortController | undefined>(undefined)
   const refresh = useCallback(
     async (query: Query | Save) => {
@@ -39,10 +39,14 @@ function useReport({ session, signOut, binding: { agent_id, device_id } }: Props
         if (controller.signal.aborted) return
         setView(undefined)
         setEdit(undefined)
+        // Retry only a read, retaining its window and closed-alert cursor.
+        const retry = 'previous' in query ? first : query
         if (e instanceof ApiProblem && e.isExpired) signOut(true)
-        else if (e instanceof ApiProblem && e.code === 'not_found') setProblem('missing')
-        else if (e instanceof ApiProblem && [409, 412].includes(e.status)) setProblem('conflict')
-        else setProblem('previous' in query ? 'uncertain' : 'unavailable')
+        else if (e instanceof ApiProblem && e.code === 'not_found')
+          setProblem({ kind: 'missing', retry })
+        else if (e instanceof ApiProblem && [409, 412].includes(e.status))
+          setProblem({ kind: 'conflict', retry })
+        else setProblem({ kind: 'previous' in query ? 'uncertain' : 'unavailable', retry })
       } finally {
         if (!controller.signal.aborted) {
           active.current = undefined
@@ -60,7 +64,9 @@ function useReport({ session, signOut, binding: { agent_id, device_id } }: Props
     }
   }, [refresh])
   useEffect(() => {
-    if (!view?.report.policy.enabled || busy || edit || view.query.before) return
+    // Server applies "before" only to closed episodes. A single read can
+    // refresh every active alert while keeping this exact history page.
+    if (!view?.report.policy.enabled || busy || edit) return
     const timer = window.setTimeout(() => {
       if (!document.hidden) void refresh(view.query)
     }, 30_000)
@@ -94,9 +100,9 @@ function Contents(props: Props) {
     return (
       <div className="monitor-error">
         <p role="alert" className="problem">
-          {errors[problem]}
+          {errors[problem.kind]}
         </p>
-        <button className="secondary" onClick={() => void refresh(first)}>
+        <button className="secondary" onClick={() => void refresh(problem.retry)}>
           {t('重新读取', 'Reload')}
         </button>
       </div>
@@ -140,7 +146,7 @@ function Contents(props: Props) {
           type="button"
           className="secondary"
           disabled={busy || !!edit}
-          onClick={() => void refresh({ period: query.period })}
+          onClick={() => void refresh(query)}
         >
           <RefreshCw size={14} aria-hidden />
           {t('刷新监控', 'Refresh data')}
@@ -224,7 +230,7 @@ function Contents(props: Props) {
                   disabled={busy}
                   key={p}
                   aria-pressed={p === query.period}
-                  onClick={() => void refresh({ period: p })}
+                  onClick={() => void refresh({ ...query, period: p })}
                 >
                   {periods[p]}
                 </button>
