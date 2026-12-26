@@ -25,7 +25,8 @@ interface Props {
 interface Runtime extends Actions {
   signal: AbortSignal
   key: (value: TouchKey) => void
-  paste: (text: string) => boolean
+  paste: Destination['paste']
+  resumeInput: () => void
   close: () => void
   focus: () => void
 }
@@ -105,8 +106,9 @@ export default function Terminal({
         if (stopped) return
         if (next.kind === 'closing' || next.kind === 'closed' || next.kind === 'failed')
           lifetime.abort()
-        term.options.disableStdin = next.kind !== 'active'
-        if (next.kind === 'active' && !next.warning && el.clientWidth) term.focus()
+        term.options.disableStdin = next.kind !== 'active' || !!next.inputPaused
+        if (next.kind === 'active' && !next.inputPaused && !next.warning && el.clientWidth)
+          term.focus()
         setPhase(next)
       },
       write(bytes, consumed) {
@@ -138,14 +140,20 @@ export default function Terminal({
       },
       // Send exactly the reviewed UTF-8 bytes. Never append Return, escape
       // sequences or xterm bracketed-paste control bytes.
-      paste: (text) =>
-        !stopped &&
-        !document.hidden &&
-        el.isConnected &&
-        !el.closest('[hidden]') &&
-        el.getClientRects().length > 0 &&
-        validText(text) &&
-        stream.input(encoder.encode(text)),
+      paste: (text) => {
+        if (
+          stopped ||
+          document.hidden ||
+          !el.isConnected ||
+          el.closest('[hidden]') ||
+          !el.getClientRects().length ||
+          !validText(text)
+        )
+          return false
+        if (stream.input(encoder.encode(text))) return true
+        return stream.inputPaused ? 'paused' : false
+      },
+      resumeInput: () => stream.resumeInput(),
       focus: () => {
         measure()
         term.focus()
@@ -190,7 +198,9 @@ export default function Terminal({
       tab: tab.id,
       signal: target.signal,
       paste: (text) => {
-        if (runtime.current !== target || !target.paste(text)) return false
+        if (runtime.current !== target) return false
+        const result = target.paste(text)
+        if (result !== true) return result
         // The dialog restores focus to its opener on unmount. Move focus
         // back to the same PTY afterwards, without sending another byte.
         requestAnimationFrame(() => {
@@ -208,6 +218,7 @@ export default function Terminal({
   }
   const warning =
     phase.kind === 'failed' ? phase.issue : phase.kind === 'active' ? phase.warning : null
+  const paused = phase.kind === 'active' && phase.inputPaused
   return (
     <section className="shell-session" hidden={!active} aria-label={tab.label}>
       <div className="session-state">
@@ -223,7 +234,7 @@ export default function Terminal({
           {(phase.kind === 'authorizing' || phase.kind === 'connecting') && <Busy />}
           {phaseText(phase, t)}
         </span>
-        {active && phase.kind === 'active' && openLibrary && (
+        {active && phase.kind === 'active' && !paused && openLibrary && (
           <IconButton label={t('粘贴快捷指令', 'Paste snippet')} action={chooseSnippet}>
             <SquareCode size={16} />
           </IconButton>
@@ -241,10 +252,26 @@ export default function Terminal({
         )}
       </div>
       {warning && <Problem>{issueText(warning, t)}</Problem>}
+      {paused && (
+        <Problem>
+          <span className="inline">
+            {issueText('overload', t)}
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => runtime.current?.resumeInput()}
+            >
+              {t('恢复输入', 'Resume input')}
+            </button>
+          </span>
+        </Problem>
+      )}
       <div className="shell-surface">
         <div className="pty" ref={container} />
       </div>
-      {active && phase.kind === 'active' && <TouchKeys send={(key) => runtime.current?.key(key)} />}
+      {active && phase.kind === 'active' && !paused && (
+        <TouchKeys send={(key) => runtime.current?.key(key)} />
+      )}
       {active &&
         tab.approval &&
         reconnect &&

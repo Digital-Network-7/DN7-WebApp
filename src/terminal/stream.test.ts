@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import contract from '../../tests/contract-v1.json'
+import { confirmOnce } from '../snippets/model'
 import { issueText } from './messages'
 import { Stream, type Phase } from './stream'
 import {
@@ -222,17 +223,118 @@ describe('terminal bytes, flow control and termination', () => {
     expect(pending).toHaveLength(0)
   })
   it('splits a paste without truncating and rejects an oversized paste as a unit', async () => {
+    vi.useFakeTimers()
     const { stream, socket, phases } = await active()
     expect(stream.input(new Uint8Array(INPUT_BYTES))).toBe(true)
     expect(socket.frames.slice(1).map((chunk) => (chunk as Uint8Array).length)).toEqual([
       FRAME_BYTES,
       FRAME_BYTES,
     ])
+    vi.advanceTimersByTime(3000)
     socket.bufferedAmount = 2
     expect(stream.input(new Uint8Array(INPUT_BYTES - 1))).toBe(false)
     expect(socket.frames).toHaveLength(3)
-    expect(phases.at(-1)).toEqual({ kind: 'active', warning: 'overload' })
+    expect(phases.at(-1)).toEqual({ kind: 'active', inputPaused: true })
     stream.dispose()
+  })
+  it('rejects oversized wrapped input before sending any part and never appends Return', async () => {
+    const { stream, socket } = await active()
+    expect(stream.input(new Uint8Array(INPUT_BYTES + 1))).toBe(false)
+    expect(stream.input(Uint8Array.of(13))).toBe(false)
+    expect(socket.frames).toHaveLength(1)
+    stream.resumeInput()
+    expect(socket.frames).toHaveLength(1)
+    stream.dispose()
+  })
+  it('stops after a transport failure mid-paste and never retries the prefix or suffix', async () => {
+    const { stream, socket, phases } = await active()
+    const send = socket.send
+    socket.send = (frame) => {
+      if (socket.frames.length === 2) throw new Error('transport lost')
+      return send(frame)
+    }
+    expect(stream.input(new Uint8Array(INPUT_BYTES))).toBe(false)
+    expect(phases.at(-1)).toEqual({ kind: 'failed', issue: 'interrupted' })
+    stream.resumeInput()
+    expect(stream.input(Uint8Array.of(13))).toBe(false)
+    expect(socket.frames).toHaveLength(2)
+    expect(socket.close).toHaveBeenCalledOnce()
+  })
+  it('counts recently dispatched bytes even with an empty socket and output receipts', async () => {
+    vi.useFakeTimers()
+    const { stream, socket, pending, phases } = await active()
+    const first = new TextEncoder().encode('\x1b[200~' + 'x'.repeat(INPUT_BYTES - 12) + '\x1b[201~')
+    expect(stream.input(first)).toBe(true)
+    socket.receive(new ArrayBuffer(1))
+    pending[0]!.done()
+    vi.advanceTimersByTime(100)
+    expect(JSON.parse(String(socket.frames.at(-1))).type).toBe('terminal.ack')
+    expect(socket.bufferedAmount).toBe(0)
+    expect(stream.input(Uint8Array.of(13))).toBe(false)
+    expect(phases.at(-1)).toMatchObject({ kind: 'active', inputPaused: true })
+    stream.resumeInput()
+    expect(stream.input(Uint8Array.of(13))).toBe(false)
+    stream.resize({ cols: 93, rows: 33 })
+    expect(JSON.parse(String(socket.frames.at(-1))).type).toBe('terminal.resize')
+    vi.advanceTimersByTime(3000)
+    expect(stream.input(Uint8Array.of(13))).toBe(false)
+    expect(socket.frames.filter((f) => typeof f !== 'string')).toHaveLength(2)
+    stream.resumeInput()
+    expect(phases.at(-1)).toEqual({ kind: 'active' })
+    expect(stream.input(Uint8Array.of(3))).toBe(true)
+    expect(socket.frames.at(-1)).toEqual(Uint8Array.of(3))
+    stream.dispose()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+  it('rejects a whole second paste and blocks Return even when a small key would fit', async () => {
+    vi.useFakeTimers()
+    const { stream, socket, phases } = await active()
+    expect(stream.input(new Uint8Array(FRAME_BYTES))).toBe(true)
+    vi.advanceTimersByTime(990)
+    expect(stream.input(new Uint8Array(FRAME_BYTES - 1))).toBe(true)
+    vi.advanceTimersByTime(20)
+    vi.setSystemTime(Date.now() + 86400000)
+    expect(stream.input(new Uint8Array(FRAME_BYTES + 2))).toBe(false)
+    socket.text({
+      v: 1,
+      type: 'error',
+      payload: { code: 'relay.unavailable', fatal: false, retryable: false },
+    })
+    expect(stream.input(Uint8Array.of(13))).toBe(false)
+    expect(socket.frames.filter((f) => typeof f !== 'string')).toHaveLength(2)
+    stream.resumeInput()
+    expect(phases.at(-1)).toEqual({ kind: 'active', warning: 'relay.unavailable' })
+    stream.close()
+    stream.resumeInput()
+    expect(stream.input(Uint8Array.of(13))).toBe(false)
+    expect(JSON.parse(String(socket.frames.at(-1))).type).toBe('session.close')
+    stream.dispose()
+  })
+  it('consumes a rejected snippet confirmation once without queuing it or leaking across tabs', async () => {
+    vi.useFakeTimers()
+    const { stream, socket } = await active()
+    const other = await active()
+    expect(stream.input(new Uint8Array(INPUT_BYTES - 2047))).toBe(true)
+    const text = 'z'.repeat(2048)
+    const confirm = confirmOnce(
+      {
+        signal: new AbortController().signal,
+        title: 'A',
+        subtitle: 'B',
+        tab: '1',
+        paste: (value) =>
+          stream.input(new TextEncoder().encode(value)) || (stream.inputPaused ? 'paused' : false),
+      },
+      text,
+    )
+    expect(confirm()).toBe('paused')
+    expect(other.stream.input(Uint8Array.of(3))).toBe(true)
+    vi.advanceTimersByTime(3000)
+    stream.resumeInput()
+    expect(confirm()).toBe(false)
+    expect(socket.frames.filter((f) => typeof f !== 'string')).toHaveLength(2)
+    stream.dispose()
+    other.stream.dispose()
   })
   it('reports terminal backlog and timeouts without assuming a transfer direction', () => {
     expect(issueText('terminal.slow_consumer', (zh) => zh)).toMatch(/积压.*超时/)

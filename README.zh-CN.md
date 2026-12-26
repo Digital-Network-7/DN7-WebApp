@@ -108,6 +108,10 @@ DN7_LIVE_SERVER=/path/to/dn7-server npm run e2e:enrollment
 
 每个新标签单独申请授权。中继确认请求、会话、终端尺寸和输出窗口后，[xterm.js](https://xtermjs.org/) 才会接受键盘输入。窗口变更按行列发送，输出渲染完成后按原始字节累计确认。断开后不重发任何按键。终端内容和票据仅保存在内存中。
 
+每个标签的短时输入上限为 64 KiB，每帧最多 32 KiB。[终端连接](src/terminal/stream.ts)检查浏览器发送缓冲，同时保留约一至两秒的已发送字节计数。键入、粘贴和已核对的快捷指令共用这一限额。超出时，本次输入整次拒绝，后续输入和回车也会暂停。请先核对远端已有内容，再选择 **恢复输入**，分小段粘贴或重新预览快捷指令。恢复操作不会补发任何内容。
+
+V1 只确认终端输出。浏览器缓冲清空后，SSH 写入仍可能受阻。如果终端因数据积压或处理超时断开，请在重连或重复操作前先核对远端状态。
+
 本地保留[终端](tests/contract-v1.json)、[Agent](tests/agent-v1.json)、[文件任务](tests/transfer-v1.json)和[主机密钥](tests/host-keys-v1.json)的 V1 原始 JSON 文本，含格式错误的反例。执行 `npm run sync:core -- ../DN7-Core`，可从[脚本](scripts/sync-core.mjs)校验的指定提交重新生成。
 
 重复连接同一设备时，标签会带有不同编号。窄屏下，活动会话保持在可滚动的独立标签行内。就绪后，触控按键栏提供 Esc、Tab、方向键和 Ctrl+C。

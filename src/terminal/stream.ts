@@ -30,7 +30,7 @@ export type Issue =
   | 'interrupted'
 export type Phase =
   | { kind: 'authorizing' | 'connecting' | 'closing' }
-  | { kind: 'active'; warning?: Issue }
+  | { kind: 'active'; warning?: RelayCode; inputPaused?: true }
   | { kind: 'failed'; issue: Issue }
   | { kind: 'closed'; reason: Reason; exitCode?: number }
 
@@ -44,6 +44,7 @@ interface Options {
   write: (data: Uint8Array, consumed: () => void) => void
 }
 type Timer = ReturnType<typeof setTimeout>
+const INPUT_HOLD_MS = 1000
 const sizeChanged = (a: Dimensions, b: Dimensions) => a.cols !== b.cols || a.rows !== b.rows
 
 // One owner per PTY. A stopped owner is never reused, even when the user
@@ -66,6 +67,8 @@ export class Stream {
   private consumed = 0n
   private reported = 0n
   private ackTimer?: Timer
+  private inputTimer?: Timer
+  private recentInput = 0
   private revoking = false
 
   constructor(options: Options) {
@@ -74,6 +77,7 @@ export class Stream {
     this.sentSize = this.desired
   }
   private change(next: Phase) {
+    if (next.kind !== 'active') clearTimeout(this.inputTimer)
     this.phase = next
     this.options.notify(next)
   }
@@ -217,7 +221,7 @@ export class Stream {
           throw new ProtocolFault()
         if (message.payload.fatal) this.fail(message.payload.code)
         else if (this.phase.kind === 'active')
-          this.change({ kind: 'active', warning: message.payload.code })
+          this.change({ ...this.phase, warning: message.payload.code })
       } else {
         const payload = message.payload
         if (
@@ -262,19 +266,44 @@ export class Stream {
     this.send({ v: 1, type: 'terminal.resize', payload: value })
   }
 
+  // V1 acknowledges output only. Keep a short history of dispatched input
+  // even after bufferedAmount drains. A single timer retires only the bytes
+  // already present when armed. Later sends stay for the following interval.
+  private holdInput(bytes: number) {
+    this.recentInput += bytes
+    if (this.inputTimer !== undefined) return
+    const batch = this.recentInput
+    this.inputTimer = setTimeout(() => {
+      this.inputTimer = undefined
+      if (this.stopped || this.phase.kind !== 'active') return
+      this.recentInput -= batch
+      if (this.recentInput) this.holdInput(0)
+    }, INPUT_HOLD_MS)
+  }
+  get inputPaused() {
+    return this.phase.kind === 'active' && !!this.phase.inputPaused
+  }
+  resumeInput() {
+    if (this.stopped || this.phase.kind !== 'active' || !this.phase.inputPaused) return
+    this.change({ kind: 'active', warning: this.phase.warning })
+  }
   input(bytes: Uint8Array): boolean {
-    if (this.stopped || this.phase.kind !== 'active' || !bytes.length) return false
+    if (this.stopped || this.phase.kind !== 'active' || this.phase.inputPaused || !bytes.length)
+      return false
     const ws = this.socket
     if (!ws || ws.readyState !== 1) {
       this.fail('interrupted')
       return false
     }
-    if (ws.bufferedAmount + bytes.byteLength > INPUT_BYTES) {
-      this.change({ kind: 'active', warning: 'overload' })
+    if (Math.max(ws.bufferedAmount, this.recentInput) + bytes.byteLength > INPUT_BYTES) {
+      // Reject the entire event. A subsequent Return could execute an
+      // incomplete line, so only an explicit user action can resume input.
+      this.change({ ...this.phase, inputPaused: true })
       return false
     }
     try {
       for (let i = 0; i < bytes.length; i += FRAME_BYTES) ws.send(bytes.slice(i, i + FRAME_BYTES))
+      this.holdInput(bytes.byteLength)
       return true
     } catch {
       this.fail('interrupted')

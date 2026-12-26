@@ -108,6 +108,10 @@ To enable the connection button, set `VITE_DN7_RELAY_ALLOWLIST` at build time to
 
 Each new tab requests a distinct grant. Only after the assigned Relay acknowledges the request, session, terminal size, and output window does [xterm.js](https://xtermjs.org/) accept keyboard input. Resizes are sent in character cells. Output is acknowledged after rendering, in raw bytes. Disconnected tabs never resend input. The browser keeps terminal contents and tickets only in memory.
 
+Each tab limits bursts to 64 KiB and sends frames of at most 32 KiB. The [stream](src/terminal/stream.ts) checks the browser buffer and keeps byte counts for roughly one to two seconds after each send. Keys, pastes and reviewed snippets share the limit. When an entry would exceed it, the browser rejects that whole entry and pauses input, including Return. Check the remote line before choosing **Resume input**. Use a smaller paste or review the snippet again. Resuming sends nothing.
+
+V1 acknowledges output only. SSH writes can still stall after the browser buffer drains. If the Relay closes a session because data backed up or an operation timed out, check the remote state before reconnecting or repeating any command.
+
 The [terminal](tests/contract-v1.json), [Agent](tests/agent-v1.json), [file task](tests/transfer-v1.json) and [host key](tests/host-keys-v1.json) fixtures preserve the original JSON text, including malformed examples. Run `npm run sync:core -- ../DN7-Core` to regenerate them from the exact commit verified by the [sync script](scripts/sync-core.mjs).
 
 Repeated connections receive distinct tab numbers. On a narrow screen, the active session stays visible in a separate, scrollable tab row. A touch bar provides Escape, Tab, arrows and Ctrl+C after the terminal is ready.

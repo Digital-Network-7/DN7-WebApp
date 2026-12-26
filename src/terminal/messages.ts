@@ -40,8 +40,8 @@ export function issueText(issue: Issue, t: Translate) {
       )
     case 'overload':
       return t(
-        '输入超过本地队列上限，本次输入未发送。',
-        'Input was not sent because the local queue limit was reached.',
+        '输入已暂停。本次输入过多或过快，未发送。请先核对远端已有内容。',
+        'Input paused. This entry exceeded the limit and was not sent. Check the remote terminal before resuming.',
       )
     case 'interrupted':
       return t('终端连接已中断，未重发按键。', 'The terminal disconnected. No input was replayed.')

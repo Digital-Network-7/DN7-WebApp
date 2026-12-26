@@ -261,12 +261,13 @@ function Review({
   const { t } = useLocale()
   const [confirmed, setConfirmed] = useState(false)
   const { view, go, back } = actions
-  if (view.kind !== 'review' && view.kind !== 'expired') return null
+  if (view.kind !== 'review' && view.kind !== 'expired' && view.kind !== 'paused') return null
   const live = view.kind === 'review' && view.target === target
   function submit() {
     if (!confirmed || view.kind !== 'review' || !live) return
-    if (view.commit()) dismiss()
-    else go({ kind: 'expired', item: view.item })
+    const result = view.commit()
+    if (result === true) dismiss()
+    else go({ kind: result === 'paused' ? 'paused' : 'expired', item: view.item })
   }
   return (
     <>
@@ -290,6 +291,13 @@ function Review({
               {t('我已核对目标终端和完整内容', 'I checked the target terminal and full text')}
             </label>
           </>
+        ) : view.kind === 'paused' ? (
+          <Problem>
+            {t(
+              '终端输入已暂停，本次指令未发送。请关闭预览，核对终端内容并恢复输入，再重新预览。',
+              'Input paused. The snippet was not sent. Close this review, check the terminal and resume input before reviewing again.',
+            )}
+          </Problem>
         ) : (
           <Problem>
             {t(

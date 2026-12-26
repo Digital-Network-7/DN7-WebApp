@@ -8,8 +8,8 @@ type View =
   | { kind: 'list' }
   | { kind: 'edit'; item?: Snippet }
   | { kind: 'delete'; item: Snippet }
-  | { kind: 'review'; item: Snippet; target: Destination; commit: () => boolean }
-  | { kind: 'expired'; item: Snippet }
+  | { kind: 'review'; item: Snippet; target: Destination; commit: ReturnType<typeof confirmOnce> }
+  | { kind: 'expired' | 'paused'; item: Snippet }
 
 export function useLibrary(session: Session, signOut: (expired: boolean) => void) {
   const [view, setView] = useState<View>({ kind: 'list' })

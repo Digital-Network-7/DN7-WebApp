@@ -39,7 +39,7 @@ export interface Destination {
   tab: string
   signal: AbortSignal
   // Bound to exactly one live terminal runtime.
-  paste: (text: string) => boolean
+  paste: (text: string) => boolean | 'paused'
 }
 
 // A preview can be used once. Reject a delayed click even if background
