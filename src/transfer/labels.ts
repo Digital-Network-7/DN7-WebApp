@@ -52,6 +52,11 @@ export function detailText(job: Task, t: Translate) {
       '暂未查到任务。查询状态只读。选择核对后，服务器会返回已有任务的状态，或阻止原请求稍后创建任务。未确认前请勿重试。',
       'No task found yet. Verify status is read-only. The second action checks for an existing task and blocks the original request if it has not arrived. Wait for confirmation before retrying.',
     )
+  if (job.canRetryCancel)
+    return t(
+      '远端任务仍可取消。选择再次取消只会请求停止该任务，不会重传文件。',
+      'The remote task is still cancellable. Retrying cancellation requests a stop without repeating the transfer.',
+    )
   if (job.phase === 'review' && job.operation === 'download')
     return t(
       '未保存文件。请查询状态，等任务结束后重新下载。',

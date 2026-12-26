@@ -48,7 +48,7 @@ export function TaskActions({ job }: { job: Task }) {
       )}
       {job.canCancel && (
         <button className="secondary" onClick={() => job.cancel()}>
-          {t('取消任务', 'Cancel task')}
+          {job.canRetryCancel ? t('再次取消', 'Retry cancellation') : t('取消任务', 'Cancel task')}
         </button>
       )}
     </>

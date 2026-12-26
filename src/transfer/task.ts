@@ -125,6 +125,7 @@ export class Task {
   private polling?: AbortController
   private sent = false
   private cancelled = false
+  private cancellationVerified = false
   private cancellation?: Promise<Status | undefined>
   private uploadOutcome?: Status
 
@@ -187,11 +188,15 @@ export class Task {
     return this.phase === 'review' && this.missing && !this.receivedGrant && !this.remoteId
   }
   get canCancel() {
+    if (this.cancelled) return this.canRetryCancel
+    if (this.phase === 'review' && this.record?.phase === 'committing') return false
     return (
-      !this.cancelled &&
       !this.canResolveCreation &&
       ['authorizing', 'streaming', 'committing', 'confirming', 'review'].includes(this.phase)
     )
+  }
+  get canRetryCancel() {
+    return this.phase === 'review' && this.cancelled && this.cancellationVerified
   }
   private set(phase: Phase, issue?: Issue) {
     this.phase = phase
@@ -240,8 +245,10 @@ export class Task {
     this.polling?.abort()
     clearTimeout(this.timer)
   }
-  private resolve(record: Status) {
+  private resolve(record: Status, verified = false) {
     this.apply(record)
+    this.cancellationVerified =
+      verified && (record.phase === 'pending' || record.phase === 'streaming')
     const localIssue =
       this.issue === 'save' || this.issue === 'limit' || this.issue === 'changed'
         ? this.issue
@@ -273,31 +280,32 @@ export class Task {
   private async check(mode: 'read' | 'cancel' | 'creation') {
     if (this.checking) return
     this.checking = true
+    this.cancellationVerified = false
     const issue = this.issue
     const cancel = mode === 'cancel'
     this.set(cancel ? 'cancelling' : 'checking', issue)
     try {
       if (mode === 'creation') {
         const result = await this.api.reconcile(this.intent)
-        if (result.created) this.resolve(result.status)
+        if (result.created) this.resolve(result.status, true)
         else this.set('failed', 'not-created')
         return
       }
       if (!this.remoteId) {
         this.missing = false
         const found = await this.api.recover(this.intent)
-        this.apply(found)
-        if (!cancel || !['pending', 'streaming', 'committing'].includes(found.phase)) {
-          this.resolve(found)
+        if (!cancel || !['pending', 'streaming'].includes(found.phase)) {
+          this.resolve(found, !cancel)
           return
         }
+        this.apply(found)
       }
       ensure(this.remoteId)
       const result = cancel
         ? await this.cancelRemote(this.remoteId)
         : await this.api.status(this.remoteId)
       ensure(result)
-      this.resolve(result)
+      this.resolve(result, !cancel)
     } catch (error) {
       // A snapshot can miss an in-flight create. Only a deliberate call to
       // /reconcile can block it. Legacy 404/405 responses prove nothing.
@@ -323,8 +331,15 @@ export class Task {
   async resolveCreation() {
     if (this.canResolveCreation) await this.check('creation')
   }
-  cancel() {
+  cancel(source: 'user' | 'cleanup' = 'user') {
     if (!this.canCancel) return
+    // Keep the local stop permanent. Only an explicit action after a fresh
+    // status check may replace a failed DELETE, never queue cleanup.
+    if (this.canRetryCancel) {
+      if (source !== 'user') return
+      this.cancellation = undefined
+      this.cancellationVerified = false
+    }
     this.cancelled = true
     // Do not wait on a blocked browser write to revoke the remote lease.
     if (this.remoteId) void this.cancelRemote(this.remoteId)

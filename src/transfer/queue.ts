@@ -54,8 +54,8 @@ export class FileQueue {
     this.timer = undefined
     const { listing, jobs } = this.state
     this.state = empty()
-    listing?.cancel()
-    for (const job of jobs) job.cancel()
+    listing?.cancel('cleanup')
+    for (const job of jobs) job.cancel('cleanup')
   }
   private send(data: Partial<State> = {}) {
     if (!this.live) return
@@ -82,8 +82,8 @@ export class FileQueue {
       failed: false,
       ...(lost ? { focus: undefined, listing: undefined, view: 'tasks' } : {}),
     })
-    if (lost) listing?.cancel()
-    for (const job of jobs) if (!current(job.target, catalog)) job.cancel()
+    if (lost) listing?.cancel('cleanup')
+    for (const job of jobs) if (!current(job.target, catalog)) job.cancel('cleanup')
   }
   invalidateDevice(id: string) {
     const { links, focus, listing, jobs, visible } = this.state
@@ -106,8 +106,8 @@ export class FileQueue {
           }
         : {}),
     })
-    if (selected) listing?.cancel()
-    for (const job of matching) if (job.active) job.cancel()
+    if (selected) listing?.cancel('cleanup')
+    for (const job of matching) if (job.active) job.cancel('cleanup')
   }
   discover(links: Map<string, Target>, failed = false) {
     this.send({ links, failed })
@@ -128,7 +128,7 @@ export class FileQueue {
       this.show('browser')
       return
     }
-    this.state.listing?.cancel()
+    this.state.listing?.cancel('cleanup')
     this.send({ visible: true, view: 'browser', focus: target, listing: undefined })
     if (target.operations.includes('list')) this.browse(target, '')
   }
@@ -139,7 +139,7 @@ export class FileQueue {
   browse(target: Target, path: string) {
     if (this.access !== target || !target.operations.includes('list')) return
     const listing = new Task(target, { operation: 'list', path }, this.api, this.update)
-    this.state.listing?.cancel()
+    this.state.listing?.cancel('cleanup')
     this.send({ listing })
     void listing.start()
   }

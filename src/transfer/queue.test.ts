@@ -134,6 +134,23 @@ it('keeps staged bytes private and reserved while verifying a complete download'
   expect(render(queue, 'en')).toContain('Save a copy')
   expect(await task.blob?.text()).toBe('***')
 })
+it('offers a manual retry after a failed DELETE without replay on revocation or shutdown', async () => {
+  const { queue, api } = setup()
+  api.cancel.mockRejectedValue(new ApiProblem('network'))
+  api.status.mockResolvedValue(report('download', 'pending', 0, 0))
+  const started = queue.start(host, direct)
+  const task = queue.snapshot().jobs[0]!
+  task.cancel()
+  await started
+  await vi.waitFor(() => expect(task.phase).toBe('review'))
+  expect(render(queue, 'en')).not.toContain('Retry cancellation')
+  await task.verify()
+  expect(render(queue, 'en')).toContain('Retry cancellation')
+  expect(render(queue, 'zh-CN')).toContain('再次取消')
+  queue.invalidate({ ...catalog, identities: [] })
+  queue.shutdown()
+  expect(api.cancel).toHaveBeenCalledOnce()
+})
 it('does not authorize after a picker outlives the device grant or sign-out', async () => {
   const { queue, api } = setup()
   queue.invalidate(catalog)

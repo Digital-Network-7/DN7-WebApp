@@ -151,6 +151,73 @@ it('cancels a late grant without redeeming it', async () => {
   expect(api.cancel).toHaveBeenCalledExactlyOnceWith(id)
   expect(fetch).not.toHaveBeenCalled()
 })
+it.each(['pending', 'streaming'] as const)(
+  'allows one explicit new cancellation after verifying %s',
+  async (phase) => {
+    const api = control()
+    api.cancel.mockRejectedValueOnce(new ApiProblem('network'))
+    const active = report('upload', phase, 0, phase === 'pending' ? 0 : 1)
+    api.status
+      .mockRejectedValueOnce(new ApiProblem('timeout'))
+      .mockResolvedValueOnce({ ...active, transfer_id: ids.identity_id })
+      .mockResolvedValueOnce(active)
+      .mockRejectedValueOnce(new ApiProblem('network'))
+      .mockResolvedValueOnce(active)
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const task = new Task(target, upload, api, vi.fn())
+    const pending = task.start()
+    task.cancel()
+    task.cancel()
+    await pending
+    expect(task.phase).toBe('review')
+    expect(task.canCancel).toBe(false)
+    await task.verify()
+    await task.verify()
+    expect(task.canCancel).toBe(false)
+    await task.verify()
+    expect(task.canCancel).toBe(true)
+    await task.verify()
+    expect(task.canCancel).toBe(false)
+    await task.verify()
+    expect(task.canCancel).toBe(true)
+    expect(api.cancel).toHaveBeenCalledExactlyOnceWith(id)
+    task.cancel()
+    task.cancel()
+    await vi.waitFor(() => expect(task.phase).toBe('cancelled'))
+    expect(api.cancel.mock.calls).toEqual([[id], [id]])
+    expect(api.issue).toHaveBeenCalledOnce()
+    expect(fetch).not.toHaveBeenCalled()
+  },
+)
+it.each(['committing', 'uncertain', 'succeeded', 'cancelled', 'failed'] as const)(
+  'never rearms cancellation after %s',
+  async (phase) => {
+    const api = control()
+    api.cancel.mockRejectedValueOnce(new ApiProblem('network'))
+    api.status.mockResolvedValueOnce(report('upload', phase))
+    const task = new Task(target, upload, api, vi.fn())
+    const pending = task.start()
+    task.cancel()
+    await pending
+    await task.verify()
+    expect(task.record?.phase).toBe(phase)
+    expect(task.canCancel).toBe(false)
+    task.cancel()
+    expect(api.cancel).toHaveBeenCalledOnce()
+  },
+)
+it('keeps a committing upload found through recovery read-only', async () => {
+  const api = control()
+  api.issue.mockRejectedValue(new ApiProblem('network'))
+  api.recover.mockResolvedValue(report('upload', 'committing'))
+  const task = new Task(target, upload, api, vi.fn())
+  await task.start()
+  expect(task.canCheck).toBe(true)
+  expect(task.canCancel).toBe(false)
+  task.cancel()
+  expect(api.cancel).not.toHaveBeenCalled()
+})
 it('does not send a ticket or DELETE a substituted transfer after invalid issuance', async () => {
   const api = control()
   const bad = grant('upload', ids.identity_id)

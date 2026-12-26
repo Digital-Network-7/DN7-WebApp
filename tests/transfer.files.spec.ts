@@ -333,6 +333,53 @@ test('keeps a transfer independent of the dock and cancels it exactly once', asy
     release()
   }
 })
+test('retries a lost cancellation on user action only after verifying a late grant is pending', async ({
+  page,
+}) => {
+  const { api } = await fixture(page, ['upload'])
+  const id = randomUUID()
+  let grantReady = () => {}
+  const gate = new Promise<void>((resolve) => {
+    grantReady = resolve
+  })
+  const methods: string[] = []
+  await page.route('**/api/v1/transfers**', async (route) => {
+    const req = route.request()
+    const method = req.method()
+    methods.push(method)
+    if (method === 'POST') {
+      await gate
+      return route.fulfill({ status: 201, json: grant('upload', id) })
+    }
+    expect(req.url().endsWith('/' + id)).toBe(true)
+    if (method === 'DELETE' && methods.length === 2) return route.abort()
+    return route.fulfill({
+      json: {
+        ...report('upload', method === 'GET' ? 'pending' : 'cancelled', 0, 0),
+        transfer_id: id,
+      },
+    })
+  })
+  try {
+    await click(page, 'SFTP')
+    await select(page)
+    await click(page, '确认上传')
+    await expect.poll(() => methods).toEqual(['POST'])
+    await click(page, '取消任务')
+    grantReady()
+    await expect(button(page, '查询状态')).toBeVisible()
+    await expect(button(page, '再次取消')).toHaveCount(0)
+    await click(page, '查询状态')
+    await expect(button(page, '再次取消')).toBeVisible()
+    expect(methods).toEqual(['POST', 'DELETE', 'GET'])
+    await click(page, '再次取消')
+    await expect(page.getByText('已取消')).toBeVisible()
+    expect(methods).toEqual(['POST', 'DELETE', 'GET', 'DELETE'])
+    expect(api.data).toEqual([])
+  } finally {
+    grantReady()
+  }
+})
 test('revokes a stale in-flight transfer when the catalog version changes', async ({ page }) => {
   const { api, release } = await fixture(page, ['upload'])
   api.hold = true
