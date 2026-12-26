@@ -11,7 +11,7 @@ import {
   standbyStatus,
   type Preview,
 } from './wire'
-import { Owner, readAgents, readStandby } from './client'
+import { Owner, readAgents, readDirectory, readStandby } from './client'
 
 describe('Core Agent V1 owner and telemetry conformance', () => {
   for (const { name, kind, raw, section } of fixtures.cases) {
@@ -224,6 +224,63 @@ describe('bounded Agent directory', () => {
     online: false,
   }))
   const page = { enabled: true, items, next_cursor: id(128) }
+  const session = {
+    user: { id: id(501), email: 'viewer@example.invalid', plan: 'free' as const },
+    csrf_token: 'sample-login',
+  }
+  const empty = { enabled: true, items: [] }
+  it('checks the current login on both sides of an empty continuation and requests matching standby', async () => {
+    const data = { enabled: true, items: [available] }
+    const report = { items: [{ ...referenceOf(available), ready: true }] }
+    for (const body of [empty, session, data, report, session])
+      http.mockResolvedValueOnce(Response.json(body))
+    await expect(readDirectory(session, signal, { after: id(128) })).resolves.toEqual({
+      data,
+      report,
+      position: null,
+    })
+    expect(http.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/agent/devices?after=' + id(128),
+      '/api/v1/auth/me',
+      '/api/v1/agent/devices',
+      '/api/v1/agent/routes',
+      '/api/v1/auth/me',
+    ])
+  })
+  it('does not retry a genuinely empty first page, including after a from selector', async () => {
+    for (const body of [empty, session, empty, session, empty, session])
+      http.mockResolvedValueOnce(Response.json(body))
+    for (const position of [{ from: id(129) }, null])
+      await expect(readDirectory(session, signal, position)).resolves.toMatchObject({
+        data: empty,
+        position: null,
+      })
+    expect(http).toHaveBeenCalledTimes(6)
+  })
+  it('discards a continuation on abort, invalid data or a login switch before or after fallback', async () => {
+    const change = { ...session, csrf_token: 'other-login' }
+    const position = { after: id(128) }
+    for (const body of [empty, change, empty, session, page, change])
+      http.mockResolvedValueOnce(Response.json(body))
+    for (const count of [2, 6]) {
+      await expect(readDirectory(session, signal, position)).rejects.toMatchObject({
+        code: 'session_changed',
+      })
+      expect(http).toHaveBeenCalledTimes(count)
+    }
+    http.mockResolvedValueOnce(Response.json({ ...empty, next_cursor: id(128) }))
+    await expect(readDirectory(session, signal, position)).rejects.toThrow(ProtocolFault)
+    const controller = new AbortController()
+    http.mockResolvedValueOnce(Response.json(empty))
+    http.mockImplementationOnce(async () => {
+      controller.abort()
+      return Response.json(session)
+    })
+    await expect(readDirectory(session, controller.signal, position)).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    expect(http).toHaveBeenCalledTimes(9)
+  })
   it('validates optional continuations and never follows a forged cursor', async () => {
     http.mockResolvedValueOnce(Response.json(page))
     await expect(readAgents(signal)).resolves.toEqual(page)

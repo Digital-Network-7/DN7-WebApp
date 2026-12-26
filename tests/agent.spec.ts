@@ -502,10 +502,7 @@ test('English offline history labels do not imply successful recovery', async ({
   await expect(button(page, 'Confirm stop')).toBeDisabled()
 })
 
-test('directory paging keeps standby on the same page and installation without loading every page', async ({
-  page,
-}) => {
-  await fixture(page)
+async function pagedDirectory(page: Page) {
   const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
   const first = Array.from({ length: 128 }, (_, index) => ({
     device_id: id(index + 1),
@@ -514,15 +511,20 @@ test('directory paging keeps standby on the same page and installation without l
     online: false,
   }))
   const last = { ...old, device_id: id(129) }
+  const api = await fixture(page, [last])
   const paths: string[] = []
   await page.route(/\/api\/v1\/agent\/(devices|routes)(\?.*)?$/, (route) => {
     const endpoint = new URL(route.request().url())
     const path = endpoint.pathname.split('/').at(-1)! + endpoint.search
     paths.push(path)
-    if (path === 'devices')
-      return route.fulfill({ json: { enabled: true, items: first, next_cursor: id(128) } })
+    if (path === 'devices') {
+      if (api.stale) return route.fulfill({ status: 404, json: { error: { code: 'not_found' } } })
+      return route.fulfill({
+        json: { enabled: true, items: first, next_cursor: api.items.length ? id(128) : undefined },
+      })
+    }
     if (path === 'devices?after=' + id(128))
-      return route.fulfill({ json: { enabled: true, items: [last] } })
+      return route.fulfill({ json: { enabled: true, items: api.items } })
     if (path === 'routes?after=' + id(128))
       return route.fulfill({ json: { items: [{ ...referenceOf(last), ready: true }] } })
     return route.abort()
@@ -536,6 +538,13 @@ test('directory paging keeps standby on the same page and installation without l
   expect(paths.slice(-2)).toEqual(['devices?after=' + id(128), 'routes?after=' + id(128)])
   await expect(page.getByText('Offline rack 128', { exact: true })).toHaveCount(0)
   await expect(button(page, '下一批')).toBeDisabled()
+  return { api, paths, first, id }
+}
+
+test('directory paging keeps standby on the same page and installation without loading every page', async ({
+  page,
+}) => {
+  const { paths, id } = await pagedDirectory(page)
   await click(page, '刷新列表')
   await expect(button(page, '返回首批')).toBeEnabled()
   expect(paths.slice(-2)).toEqual(['devices?after=' + id(128), 'routes?after=' + id(128)])
@@ -545,6 +554,50 @@ test('directory paging keeps standby on the same page and installation without l
   expect(paths.at(-1)).toBe('devices')
   await expect(page.getByRole('main').getByText('待命已确认')).toHaveCount(0)
 })
+
+for (const action of ['revoke', 'removed elsewhere', 'all removed', 'first page unavailable']) {
+  test('empty Agent continuation recovers once after ' + action, async ({ page }) => {
+    const { api, paths, first, id } = await pagedDirectory(page)
+    paths.length = 0
+    if (action === 'revoke') {
+      await click(page, '撤销绑定')
+      await click(page, '确认撤销')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    } else {
+      api.items = []
+      if (action === 'all removed') first.length = 0
+      api.stale = action === 'first page unavailable'
+      await click(page, '刷新列表')
+    }
+    await expect(button(page, '刷新列表')).toBeEnabled()
+    const after = 'devices?after=' + id(128)
+    expect(paths).toEqual([after, 'devices'])
+    expect(api.posts.map((post) => post.type)).toEqual(action === 'revoke' ? ['agent.revoke'] : [])
+    const empty = page.getByRole('heading', { name: '添加第一台设备' })
+    if (api.stale) {
+      await expect(empty).toHaveCount(0)
+      await expect(page.getByText('暂无设备')).toHaveCount(0)
+      await expect(page.getByRole('main')).toContainText('无法获取 Agent 最新状态')
+      await expect(button(page, '撤销绑定')).toBeDisabled()
+      await expect(button(page, '返回首批')).toBeEnabled()
+      api.stale = false
+      await click(page, '刷新列表')
+      await expect(button(page, '刷新列表')).toBeEnabled()
+      expect(paths).toEqual([after, 'devices', after, 'devices'])
+    }
+    if (first.length) {
+      await expect(page.getByText('Offline rack 128', { exact: true })).toHaveCount(1)
+      await expect(page.locator('.browser .count')).toHaveText('128')
+      await expect(empty).toHaveCount(0)
+    } else await expect(empty).toBeVisible()
+    await expect(page.getByText('待命已确认')).toHaveCount(0)
+    await expect(button(page, '返回首批')).toHaveCount(0)
+    paths.length = 0
+    await click(page, '刷新列表')
+    await expect(button(page, '刷新列表')).toBeEnabled()
+    expect(paths).toEqual(['devices'])
+  })
+}
 
 test('confirmed replacement retires the old installation before the directory returns', async ({
   page,

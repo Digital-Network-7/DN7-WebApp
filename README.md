@@ -172,6 +172,8 @@ Resource alerts label the reading that triggered the alert. For an active CPU al
 
 An account can keep more Agent devices than one listener has active slots. The workspace loads up to 128 at a time. Select **Next page** to continue and **First page** to restart. Search covers the current Agent batch and your SSH hosts. Private network requests also check for eligible online devices outside the current batch.
 
+If a later page becomes empty, for example after another device revokes its last binding, the workspace checks the first page once. Only an empty first page confirms that no Agents remain. If the check fails, refresh the list or select **First page**.
+
 With [DN7 Agent](https://github.com/Digital-Network-7/DN7-Agent/tree/main/tools/local) and Server enrollment enabled, select **Add device → Agent device**. Start pairing on the target device and enter its eight-digit code in the browser. Compare the full pairing ID and device name on both screens. Check the acknowledgment only when they match. Confirmation uses a separate, expiring challenge. Closing the dialog discards it.
 
 Select the device in the same tree as your SSH hosts. A visible workbench refreshes the Agent list approximately every 30 seconds. When the Agent reports Linux measurements, the device panel shows CPU load, memory, root filesystem usage, and network bit rates. Missing metrics stay unavailable. A failed refresh clears the live indicators. Pairing does not grant terminal access.

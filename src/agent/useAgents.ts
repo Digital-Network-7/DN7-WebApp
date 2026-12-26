@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiProblem, verifySession } from '../api/client'
+import { ApiProblem } from '../api/client'
 import type { Session } from '../api/models'
-import { readAgents, readStandby, type Position } from './client'
+import { readDirectory, type Position } from './client'
 import {
   sameDevice,
   type AgentDevice,
@@ -41,21 +41,13 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
       setStandby(undefined)
       let poll = true
       try {
-        const data = await readAgents(pending.signal, page ?? undefined)
-        if (pending.signal.aborted) return
-        const report =
-          data.enabled && data.items.some((item) => item.online)
-            ? await readStandby(pending.signal, page ?? undefined)
-            : undefined
-        if (pending.signal.aborted) return
-        // Both lists are scoped to a cookie that can change in another tab.
-        if (data.enabled || data.items.length) await verifySession(session, pending.signal)
+        const { data, report, position } = await readDirectory(session, pending.signal, page)
         if (pending.signal.aborted) return
         if (data.items.some((item) => sameDevice(item, retired.current))) {
           throw new ApiProblem('invalid_response')
         }
-        loaded.current = page
-        setPosition(page)
+        loaded.current = position
+        setPosition(position)
         setStandby(report)
         poll = data.enabled || data.items.length > 0
         setSnapshot(data)
@@ -65,7 +57,7 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
         if (e instanceof ApiProblem && e.isExpired) {
           poll = false
           signOut(true)
-        } else if (e instanceof ApiProblem && e.code === 'not_found' && e.status === 404) {
+        } else if (!page && e instanceof ApiProblem && e.code === 'not_found' && e.status === 404) {
           // Earlier Servers do not expose the optional Agent control module.
           poll = false
           loaded.current = null

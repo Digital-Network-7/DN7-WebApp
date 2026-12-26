@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { ApiProblem } from '../api/client'
+import { ApiProblem, verifySession } from '../api/client'
+import type { Session } from '../api/models'
 import { fetchApi } from '../api/transport'
 import { decode, decodeList, ensure, LIST_BYTES, ProtocolFault, readJSON, uuid } from '../api/wire'
 import {
@@ -125,6 +126,32 @@ export async function readStandby(signal: AbortSignal, selector?: Selector) {
     if (error instanceof ApiProblem && error.isExpired) throw error
     return undefined
   }
+}
+
+// A continuation can become empty between polls. Recheck the login before
+// falling back once, then publish the directory, standby and position together.
+export async function readDirectory(
+  session: Session,
+  signal: AbortSignal,
+  requested: Position | null,
+) {
+  let position = requested
+  let data = await readAgents(signal, position ?? undefined)
+  signal.throwIfAborted()
+  if (position && !data.items.length) {
+    await verifySession(session, signal)
+    signal.throwIfAborted()
+    position = null
+    data = await readAgents(signal)
+    signal.throwIfAborted()
+  }
+  const report =
+    data.enabled && data.items.some((item) => item.online)
+      ? await readStandby(signal, position ?? undefined)
+      : undefined
+  signal.throwIfAborted()
+  if (requested || data.enabled || data.items.length) await verifySession(session, signal)
+  return { data, report, position }
 }
 
 export class Owner {
