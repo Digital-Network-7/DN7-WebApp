@@ -18,6 +18,12 @@ run_suite e2e:live chromium
 run_suite e2e:live firefox
 run_suite e2e:enrollment chromium
 run_suite e2e:enrollment firefox
+# The first installation always runs without metrics. Only the disposable
+# Linux CI runner opts into the second installation's real measurements.
+export DN7_ROUTE_RELAY="$DN7_RELAY_BIN_DIR/dn7-relay"
+run_suite e2e:agent chromium
+run_suite e2e:agent firefox
+unset DN7_ROUTE_RELAY
 run_suite e2e:workspace chromium
 run_suite e2e:tabs chromium
 run_suite e2e:tabs firefox

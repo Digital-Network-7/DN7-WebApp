@@ -17,6 +17,8 @@ import { IconButton } from '../ui/common'
 import { basisPoints, bytes, rate } from './values'
 import { standbyStatus, type StandbyList, type AgentDevice, type Metrics } from './wire'
 import type { AgentAction } from './Pair'
+import type { Session, SignOut } from '../api/models'
+import { Monitoring } from './monitor/Monitoring'
 import './agent.css'
 
 function Presence({
@@ -169,12 +171,16 @@ function Resources({ data }: { data: Metrics }) {
 }
 
 export function AgentDetails({
+  session,
+  signOut,
   item,
   show,
   stale,
   enabled,
   standby,
 }: {
+  session: Session
+  signOut: SignOut
   standby?: StandbyList
   item: AgentDevice
   show: (action: AgentAction) => void
@@ -246,6 +252,13 @@ export function AgentDetails({
             </p>
           )}
         </section>
+        <Monitoring
+          key={item.agent_id}
+          binding={item}
+          session={session}
+          signOut={signOut}
+          stale={stale}
+        />
         <section className="detail-block">
           <h2>
             <Radio size={16} />

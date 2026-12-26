@@ -49,7 +49,9 @@ jobs:
           test -x /usr/sbin/sshd
           test -x /usr/lib/openssh/sftp-server
           command -v certutil
-      - name: Build pinned Server and Relay with their locked Core revisions
+      - name: Build pinned Server, Agent and Relay with their locked Core revisions
         run: sh scripts/ci-stack.sh
-      - name: Exercise login, SSH, SFTP, cancellation and revocation
+      - name: Exercise login, opt-in Agent monitoring, SSH, SFTP and revocation
+        env:
+          DN7_TEST_AGENT_METRICS: '1'
         run: sh scripts/ci-browser.sh

@@ -12,6 +12,9 @@ import { withBrowser } from './fixture.mjs'
 const agent = process.env.DN7_AGENT_BIN_DIR
 const server = process.env.DN7_LIVE_SERVER
 const relay = process.env.DN7_ROUTE_RELAY
+const liveMetrics = process.env.DN7_TEST_AGENT_METRICS === '1'
+if (liveMetrics && process.platform !== 'linux')
+  throw Error('Real Agent metrics require an isolated Linux host')
 if (!agent || !server) throw Error('Set DN7_AGENT_BIN_DIR and DN7_LIVE_SERVER')
 if (process.env.DN7_WEB_TLS_CERT || process.env.DN7_WEB_TLS_KEY)
   throw Error('Use the local test origin for this suite')
@@ -118,6 +121,33 @@ async function exercise(page) {
         }).toPass({ timeout: 12_000 })
       else await expect(badge).toHaveText('未待命')
     }
+    await click('历史与告警')
+    const monitor = main.locator('.monitor-panel')
+    await expect(monitor).toContainText('历史记录已关闭')
+    const enable = monitor.getByRole('button', { name: '开启历史与告警', exact: true })
+    if (previous && liveMetrics) {
+      await enable.click()
+      const editor = monitor.getByRole('form', { name: '开启历史与告警' })
+      const save = editor.getByRole('button', { name: '保存设置' })
+      await expect(save).toBeDisabled()
+      await editor.getByRole('checkbox').check()
+      await save.click()
+      await expect(monitor.locator('.monitor-head')).toContainText('历史记录已开启')
+      await expect(monitor.getByRole('slider')).toBeVisible({ timeout: 75_000 })
+      await click('7 天')
+      await expect(monitor.getByRole('slider')).toHaveAttribute('max', '167')
+      await click('停止记录')
+      await monitor.getByRole('checkbox').check()
+      await click('确认停止')
+      await expect(monitor.locator('.monitor-head')).toContainText('历史记录已关闭')
+      await expect(monitor.getByRole('slider')).toBeVisible()
+      process.stdout.write(
+        'Verified real Linux sampling, history, owner consent and stop recording\n',
+      )
+    } else {
+      await expect(enable).toBeDisabled()
+    }
+    await click('历史与告警')
     return main.locator('dd code').allTextContents()
   }
   const first = await accept('pair')
@@ -161,7 +191,7 @@ async function exercise(page) {
       'Verified online without Relay, confirmed standby on mobile and independent owner isolation\n',
     )
   }
-  if (!process.env.CI) {
+  if (!process.env.CI && !liveMetrics) {
     mkdirSync('test-results', { recursive: true })
     await page.screenshot({ path: 'test-results/agent.png' })
   }

@@ -3,6 +3,8 @@ import AxeBuilder from '@axe-core/playwright'
 import fixtures from './agent-v1.json' with { type: 'json' }
 import { type AgentDevice, type Binding, type Request, referenceOf } from '../src/agent/wire'
 import { randomUUID } from 'node:crypto'
+import { snapshot, rule } from './monitor-fixture'
+import { periodSchema, ruleSchema, type Report } from '../src/agent/monitor/model'
 
 const data = {
   user: { id: randomUUID(), email: 'agent@example.invalid', plan: 'free' },
@@ -66,7 +68,7 @@ async function fixture(page: Page, initial: AgentDevice[] = [], enabled = true) 
   const loaded = page.waitForResponse((r) => r.url().endsWith('/agent/devices'))
   await page.goto('/')
   await loaded
-  await expect(page.getByRole('button', { name: '刷新列表' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /刷新列表|Refresh list/ }).first()).toBeEnabled()
   return mock
 }
 function reply(route: Route, type: string, payload: unknown, status = 200) {
@@ -283,4 +285,160 @@ test('an account change during a standby read removes all previous bindings', as
   await expect(page.getByRole('heading', { name: '登录 DN7' })).toBeVisible()
   await expect(page.locator('.agent-standby')).toHaveCount(0)
   await expect(page.getByText('Studio NAS')).toHaveCount(0)
+})
+
+async function monitor(page: Page, current: Report) {
+  const traffic = { reads: 0, writes: 0, conflict: false }
+  await page.route('**/agent/monitoring/**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    expect(url.pathname).toBe('/api/v1/agent/monitoring/' + old.agent_id)
+    if (request.method() === 'GET') {
+      traffic.reads++
+      const period = periodSchema.parse(url.searchParams.get('period'))
+      const report = snapshot(old, period, current.revision > 1)
+      return route.fulfill({ json: { ...current, history: report.history } })
+    }
+    expect(request.method()).toBe('PUT')
+    expect(url.search).toBe('')
+    traffic.writes++
+    expect(request.headers()['if-match']).toBe('"' + current.revision + '"')
+    expect(request.headers()['x-csrf-token']).toBe(data.csrf_token)
+    const { confirm, ...value } = request.postDataJSON()
+    expect(confirm).toBe(true)
+    const rule = ruleSchema.parse(value)
+    if (traffic.conflict)
+      return route.fulfill({ status: 412, json: { error: { code: 'version_conflict' } } })
+    current.policy = rule
+    current.revision++
+    return route.fulfill({ json: current })
+  })
+  return traffic
+}
+
+test('recording needs local opt-in and explicit consent for every policy write', async ({
+  page,
+}) => {
+  await fixture(page, [old])
+  const current = snapshot(old, 'hour', false)
+  current.capable = false
+  const traffic = await monitor(page, current)
+  expect(traffic.reads).toBe(0)
+  await click(page, '历史与告警')
+  await expect(button(page, '开启历史与告警')).toBeDisabled()
+  current.capable = true
+  await click(page, '刷新监控')
+  await click(page, '开启历史与告警')
+  const submit = button(page, '保存设置')
+  await expect(submit).toBeDisabled()
+  const editor = page.getByRole('form', { name: '开启历史与告警' })
+  await editor.getByRole('checkbox').check()
+  await editor.getByLabel('CPU (%)').fill('101')
+  await expect(submit).toBeDisabled()
+  await editor.getByLabel('CPU (%)').fill('74')
+  await submit.click()
+  await expect(page.locator('.monitor-head')).toContainText('历史记录已开启')
+  expect(current.policy).toEqual({ ...rule, cpu_percent: 74 })
+  await click(page, '调整阈值')
+  await page.locator('.monitor-editor').getByRole('checkbox').check()
+  await expect(submit).toBeDisabled()
+  await page.getByLabel('内存 (%)').fill('76')
+  await submit.click()
+  await expect(page.locator('.monitor-panel')).toContainText('内存 76%')
+  await click(page, '停止记录')
+  await click(page, '取消')
+  expect(traffic.writes).toBe(2)
+  await click(page, '停止记录')
+  await page.locator('.monitor-editor').getByRole('checkbox').check()
+  await click(page, '确认停止')
+  await expect(page.locator('.monitor-head')).toContainText('历史记录已关闭')
+  expect(traffic.writes).toBe(3)
+  expect(current.policy.enabled).toBe(false)
+})
+
+test('gaps, closed alerts, host traffic and the accessible interval view work at phone width', async ({
+  page,
+}) => {
+  await fixture(page, [old])
+  const current = snapshot(old)
+  const traffic = await monitor(page, current)
+  await click(page, '历史与告警')
+  const panel = page.locator('.monitor-panel')
+  await expect(panel).toContainText('根磁盘使用率过高')
+  await expect(panel).toContainText('117.7 MiB')
+  await expect(panel).toContainText('0 B')
+  await expect(panel).toContainText('20 分钟')
+  await expect(panel.getByRole('img', { name: /CPU/ })).toBeVisible()
+  await expect(panel.locator('polyline')).toHaveCount(4)
+  await panel.locator('.monitor-alerts summary').click()
+  await expect(panel.getByText('已恢复')).toBeVisible()
+  await panel.getByRole('slider').press('Home')
+  await panel.getByRole('slider').press('ArrowRight')
+  await panel.getByRole('slider').press('ArrowRight')
+  await expect(panel.getByRole('slider')).toHaveAttribute('aria-valuetext', /暂无数据/)
+  await click(page, '7 天')
+  await expect(panel.getByRole('slider')).toHaveAttribute('max', '167')
+  await click(page, '接收速率')
+  await expect(panel.getByRole('img', { name: /接收速率/ })).toBeVisible()
+  await panel.locator('.trend-observations summary').click()
+  await expect(panel.locator('tbody tr')).toHaveCount(168)
+  await page.setViewportSize({ width: 320, height: 760 })
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await accessible(page)
+  await page.setViewportSize({ width: 1320, height: 900 })
+  await click(page, '24 小时')
+  await expect(panel.getByRole('slider')).toHaveAttribute('max', '95')
+  expect(traffic.writes).toBe(0)
+  await accessible(page)
+})
+
+test('a stale update or a foreign installation invalidates the whole report without an automatic retry', async ({
+  page,
+}) => {
+  const api = await fixture(page, [old])
+  const current = snapshot(old)
+  const traffic = await monitor(page, current)
+  traffic.conflict = true
+  await click(page, '历史与告警')
+  await click(page, '调整阈值')
+  await page.getByLabel('内存 (%)').fill('80')
+  await page.locator('.monitor-editor').getByRole('checkbox').check()
+  await click(page, '保存设置')
+  await expect(page.getByText(/设备状态或设置已变化/)).toBeVisible()
+  await expect(page.locator('.monitor-panel')).toHaveCount(0)
+  current.agent_id = next.agent_id
+  await click(page, '重新读取')
+  await expect(page.getByText(/无法核对监控数据/)).toBeVisible()
+  current.agent_id = old.agent_id
+  await click(page, '重新读取')
+  await expect(page.locator('.monitor-panel')).toBeVisible()
+  api.items = [{ ...old, ...next }]
+  await click(page, '刷新列表')
+  await expect(page.locator('.monitor-panel')).toHaveCount(0)
+  await expect(button(page, '历史与告警')).toHaveAttribute('aria-expanded', 'false')
+  expect(traffic.writes).toBe(1)
+})
+
+test('English offline history labels do not imply successful recovery', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dn7.language', 'en'))
+  await fixture(page, [{ ...old, online: false, metrics: undefined }])
+  const current = snapshot(old)
+  current.capable = false
+  current.online = false
+  current.alerts.active.push({
+    ...current.alerts.recent[0]!,
+    kind: 'offline',
+    id: '1',
+    outcome: null,
+    ended_at: null,
+  })
+  current.alerts.recent = []
+  await monitor(page, current)
+  await click(page, 'History and alerts')
+  const panel = page.locator('.monitor-panel')
+  await expect(panel).toContainText('Heartbeat missing')
+  await expect(panel).toContainText('Readings are interrupted')
+  await expect(panel).not.toContainText('Recovered')
+  await click(page, 'Stop recording')
+  await expect(button(page, 'Confirm stop')).toBeDisabled()
 })

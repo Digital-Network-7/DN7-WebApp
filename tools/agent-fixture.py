@@ -83,7 +83,7 @@ def relay_ready(relay):
     require(False)
 
 
-def pair(binary, path, name, scope, routes):
+def pair(binary, path, name, scope, routes, metrics=False):
     # DN7 Agent requires a true FIFO for private operator output. Node's
     # Unix child stdio can be a socket pair, so use subprocess.PIPE here.
     with child(binary, "pair", path, name, "--operator-pipe", output=True) as pairing:
@@ -92,6 +92,9 @@ def pair(binary, path, name, scope, routes):
         send("pending", name=name, pairing=prompt["pairing_id"], code=prompt["code"])
         require(pairing.wait(timeout=25) == 0)
     flags = ["--routes"] if routes else []
+    if metrics:
+        require(sys.platform == "linux")
+        flags.append("--metrics")
     service = scope.enter_context(child(binary, "run", path, *flags, notices=True))
     require(service.stderr.readline(512).strip() == b"Registered.")
     return service
@@ -132,7 +135,10 @@ def exercise(server, bindir, root, relay):
             # local Relay before confirming the replacement installation.
             node = scope.enter_context(child(relay, "--local-routes", setup / "relay-routes"))
             relay_ready(node)
-        second = pair(agent, setup / "agent2", "Studio NAS 2", scope, relay)
+        second = pair(
+            agent, setup / "agent2", "Studio NAS 2", scope, relay,
+            metrics=os.environ.get("DN7_TEST_AGENT_METRICS") == "1",
+        )
         retired(first, setup / "agent")
         send("second")
         receive("revoked")

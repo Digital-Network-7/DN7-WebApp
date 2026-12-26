@@ -1,0 +1,117 @@
+import { Bell, CircleCheck } from 'lucide-react'
+import { useLocale } from '../../ui/locale'
+import { reading, formatTime } from './series'
+import type { Episode, Report } from './model'
+
+function Entry({ item }: { item: Episode }) {
+  const { t, lang } = useLocale()
+  const kind = {
+    offline: t('心跳中断', 'Heartbeat missing'),
+    no_data: t('采样中断', 'Metrics missing'),
+    cpu: t('CPU 使用率过高', 'High CPU use'),
+    memory: t('内存使用率过高', 'High memory use'),
+    disk: t('根磁盘使用率过高', 'High root disk use'),
+  }[item.kind]
+  const outcome =
+    item.outcome &&
+    {
+      recovered: t('已恢复', 'Recovered'),
+      rules_changed: t('规则已变更', 'Rules changed'),
+      disabled: t('已停止记录', 'Recording stopped'),
+      offline: t('设备离线', 'Offline'),
+      revoked: t('已撤销', 'Revoked'),
+    }[item.outcome]
+  return (
+    <li>
+      <div>
+        <strong>{kind}</strong>
+        {item.threshold_percent !== null && (
+          <span>
+            {reading(item.observed_bp)} · {t('阈值 ', 'Limit ')}
+            {item.threshold_percent}%
+          </span>
+        )}
+      </div>
+      <div>
+        <span>
+          {formatTime(item.started_at, lang, true)}
+          {item.ended_at !== null ? ' – ' + formatTime(item.ended_at, lang, true) : ''}
+        </span>
+        {outcome && <b>{outcome}</b>}
+      </div>
+    </li>
+  )
+}
+
+export function Alerts({
+  report,
+  busy,
+  older,
+  first,
+  paged,
+}: {
+  report: Report
+  busy: boolean
+  older: (before: string) => void
+  first: () => void
+  paged: boolean
+}) {
+  const { t } = useLocale()
+  const { active, recent, next } = report.alerts
+  const recording = report.policy.enabled
+  return (
+    <div className="monitor-alerts">
+      {recording && (
+        <h3>
+          {active.length > 0 ? (
+            <Bell aria-hidden size={15} />
+          ) : (
+            <CircleCheck aria-hidden size={15} />
+          )}
+          {active.length > 0
+            ? t('当前告警', 'Active alerts') + ' · ' + active.length
+            : t('暂无触发的告警', 'No active alerts')}
+        </h3>
+      )}
+      {active.length > 0 && (
+        <ul className="active">
+          {active.map((a) => (
+            <Entry key={a.id} item={a} />
+          ))}
+        </ul>
+      )}
+      {active.some((a) => a.kind === 'offline' || a.kind === 'no_data') && (
+        <p className="monitor-caption">
+          {t(
+            '数据已中断。此前的资源告警将等待新采样确认恢复。',
+            'Readings are interrupted. Earlier resource alerts need new samples to confirm recovery.',
+          )}
+        </p>
+      )}
+      <details open={paged || undefined}>
+        <summary>{t('近七天已结束的告警', 'Closed alerts · 7 days')}</summary>
+        {recent.length ? (
+          <ul>
+            {recent.map((a) => (
+              <Entry key={a.id} item={a} />
+            ))}
+          </ul>
+        ) : (
+          <p className="monitor-caption">{t('暂无记录', 'No records')}</p>
+        )}
+        <div className="inline">
+          {paged && (
+            <button type="button" disabled={busy} className="secondary" onClick={first}>
+              {t('返回最新记录', 'Back to latest')}
+            </button>
+          )}
+          {next && (
+            <button type="button" disabled={busy} className="secondary" onClick={() => older(next)}>
+              {t('更早记录', 'Older alerts')}
+            </button>
+          )}
+        </div>
+      </details>
+    </div>
+  )
+}

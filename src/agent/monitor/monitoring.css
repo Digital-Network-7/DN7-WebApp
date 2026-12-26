@@ -1,0 +1,308 @@
+.agent-monitor {
+  container: monitoring / inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.agent-monitor h2 button {
+  width: 100%;
+  justify-content: flex-start;
+  font-weight: inherit;
+  min-height: 32px;
+  text-align: left;
+}
+.agent-monitor h2 button svg:last-child {
+  margin-inline-start: auto;
+}
+.agent-monitor h2 button:hover {
+  color: var(--blue);
+}
+.agent-monitor .secondary,
+.agent-monitor .primary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.monitor-panel,
+.monitor-error,
+.monitor-editor {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--sub);
+  font-size: 13px;
+}
+.monitor-panel,
+.monitor-error {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: clamp(12px, 3cqi, 22px);
+  background: var(--back);
+}
+.monitor-head,
+.monitor-window,
+.trend-readout,
+.trend-bounds,
+.monitor-alerts li > div {
+  display: flex;
+  gap: 6px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.monitor-head > div,
+.trend-traffic > div {
+  display: grid;
+  gap: 4px;
+}
+.monitor-panel h3,
+.monitor-head strong,
+.trend-readout strong {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.monitor-head span,
+.monitor-alerts li span,
+.monitor-caption,
+.trend-bounds,
+.trend-readout {
+  color: var(--sub);
+  font-size: 12px;
+}
+.monitor-editor,
+.monitor-window,
+.monitor-alerts {
+  border-top: 1px solid var(--line);
+  padding-block-start: 15px;
+}
+.monitor-limits,
+.trend-traffic {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.monitor-limits label {
+  justify-content: space-between;
+}
+.monitor-limits input {
+  padding: 7px;
+}
+.monitor-consent {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.monitor-consent input {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  accent-color: var(--blue);
+}
+.agent-monitor :is(summary, input[type='range'], input[type='checkbox'], [tabindex]):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.monitor-alerts h3,
+.trend-traffic span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.monitor-alerts h3 svg {
+  color: var(--green);
+}
+.monitor-alerts h3:has(+ .active) svg {
+  color: var(--red);
+}
+.agent-monitor summary {
+  color: var(--blue);
+  display: list-item;
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+  padding-block: 5px;
+  font-weight: 540;
+}
+.monitor-alerts details {
+  margin-block-start: 7px;
+}
+.monitor-alerts ul {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+}
+.monitor-alerts li {
+  padding: 10px 0;
+}
+.monitor-alerts li + li {
+  border-top: 1px solid var(--line);
+}
+.monitor-alerts li strong {
+  color: var(--ink);
+  font-weight: 540;
+}
+.monitor-alerts .active strong {
+  color: var(--red);
+}
+.monitor-alerts li b {
+  color: var(--sub);
+  font-weight: 500;
+}
+.monitor-alerts li > div + div {
+  margin-top: 4px;
+}
+.monitor-window [role='group'],
+.trend-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.monitor-window button,
+.trend-selector button {
+  color: var(--sub);
+  border: 1px solid transparent;
+  padding: 6px 10px;
+  font-size: 12px;
+  min-height: 32px;
+}
+.monitor-window button[aria-pressed='true'],
+.trend-selector button[aria-pressed='true'] {
+  background: var(--tint);
+  border-color: #3c5284;
+  color: #c2d2ff;
+}
+.monitor-window button:hover:not(:disabled),
+.trend-selector button:hover:not(:disabled) {
+  border-color: var(--blue);
+  color: var(--ink);
+}
+.trend-traffic {
+  border-radius: 9px;
+  padding: 13px;
+  background: var(--rail);
+}
+.trend-traffic svg {
+  color: var(--blue);
+}
+.trend-traffic > div:nth-child(2) svg {
+  color: var(--green);
+}
+.trend-traffic strong {
+  font-size: clamp(14px, 2.8cqi, 18px);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.trend-empty {
+  text-align: center;
+  border-block: 1px dashed var(--stroke);
+  padding: 32px 0;
+  color: var(--dim);
+}
+.trend-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  font-size: 11px;
+  color: var(--dim);
+  gap: 0 9px;
+}
+.trend-plot span:first-child {
+  padding-top: 4px;
+}
+.trend-plot span:last-child {
+  align-self: end;
+  padding-bottom: 4px;
+}
+.trend-plot svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 100%;
+  height: 132px;
+  color: var(--blue);
+}
+.trend-plot.network svg {
+  color: var(--green);
+}
+.trend-plot polyline,
+.trend-plot line {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  fill: none;
+}
+.trend-plot circle {
+  fill: currentColor;
+}
+.trend-plot .gridline {
+  stroke: var(--stroke);
+  stroke-width: 1;
+}
+.trend-plot .guide {
+  stroke: var(--dim);
+  stroke-dasharray: 3 4;
+  stroke-width: 1;
+}
+.trend-scrubber {
+  padding: 0;
+  margin: -6px 0;
+  cursor: pointer;
+  accent-color: var(--blue);
+  min-height: 24px;
+}
+.trend-observations div {
+  margin-top: 10px;
+  max-height: 260px;
+  overflow: auto;
+}
+.trend-observations table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: nowrap;
+  text-align: right;
+}
+.trend-observations th,
+.trend-observations td {
+  padding: 7px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+}
+.trend-observations tr > :first-child {
+  text-align: left;
+}
+.trend-observations thead th {
+  position: sticky;
+  top: 0;
+  background: var(--rail);
+  color: var(--ink);
+  font-weight: 570;
+}
+@container monitoring (max-width:420px) {
+  .trend-traffic {
+    grid-template-columns: 1fr 1fr;
+  }
+  .trend-traffic > div:last-child {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .monitor-limits {
+    gap: 8px;
+  }
+  .monitor-window button,
+  .trend-selector button {
+    padding: 6px 8px;
+  }
+}
+@container monitoring (max-width:255px) {
+  .monitor-limits,
+  .trend-traffic {
+    grid-template-columns: 1fr;
+  }
+}
