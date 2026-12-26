@@ -110,6 +110,65 @@ it('checks page cursor and date boundaries and rejects repeated messages', () =>
   ])
     expect(page(filter).safeParse({ ...values, ...change }).success).toBe(false)
 })
+it('preserves historical BOMs for listing, detail and raw UTF-8 accounting', () => {
+  const subject = '\ufeff 主题 \ufeff'
+  const filename = '\ufeff 文件 \ufeff'
+  const text = '正文'
+  const size = new TextEncoder().encode(row.sender + subject + filename + text).length + 2
+  const message = { ...row, subject, size, attachment_count: 1 }
+  const attachment = { filename, size: 2, state: 'quarantined' }
+  const values = { message, attachments: [attachment], text, parts: 1 }
+  const listing = { items: [message], next_cursor: null }
+  expect(page({ folder: 'inbox', query: '' }).parse(listing)).toEqual(listing)
+  expect(detail.parse(values)).toEqual(values)
+  expect(detail.safeParse({ ...values, message: { ...message, size: size - 1 } }).success).toBe(
+    false,
+  )
+  for (const bad of [
+    ' sender@example.invalid',
+    '\ufeffuser@example.invalid',
+    'user@example.invalid\ufeff',
+  ]) {
+    expect(
+      detail.safeParse({ ...values, message: { ...message, sender: bad, size: 2048 } }).success,
+    ).toBe(false)
+  }
+})
+it('rejects unsafe labels and raw lengths while allowing legacy BOM-only metadata', () => {
+  const validate = (subject: string, filename: string) =>
+    detail.safeParse({
+      message: { ...row, subject, size: 2048, attachment_count: 1 },
+      attachments: [{ filename, size: 1, state: 'quarantined' }],
+      text: 'x',
+      parts: 1,
+    }).success
+  for (const label of ['\ufeff', '\ufeff.\ufeff', '\ufeff .. \ufeff', '\ufeff x \ufeff'])
+    expect(validate(label, label)).toBe(true)
+  for (const label of [
+    ' x',
+    'x\u00a0',
+    '\u3000x',
+    'x\u202e',
+    'x\u2067',
+    '\t\ufeff',
+    '\ufeff\0',
+    '\ud800',
+  ]) {
+    expect(validate(label, 'file')).toBe(false)
+    expect(validate('subject', label)).toBe(false)
+  }
+  for (const filename of [
+    '',
+    '.',
+    '..',
+    '\ufeff../file',
+    'folder\\x\ufeff',
+    '\ufeff' + 'x'.repeat(180),
+  ])
+    expect(validate('subject', filename)).toBe(false)
+  expect(validate('\ufeff' + 'x'.repeat(509), 'file')).toBe(true)
+  expect(validate('\ufeff' + 'x'.repeat(510), 'file')).toBe(false)
+})
 it('renders literal text only and accepts quarantined metadata only', () => {
   const attachment = { filename: 'file', size: 2, state: 'quarantined' }
   const values = {

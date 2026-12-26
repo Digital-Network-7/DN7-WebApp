@@ -136,7 +136,11 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
       (text) => setScreen({ item: { ...screen.item, text }, part }),
     )
   }
-  const title = (item: Summary) => item.subject || t('（无主题）', '(No subject)')
+  const title = (item: Summary) => item.subject.trim() || t('（无主题）', '(No subject)')
+  const attachmentName = (raw: string) => {
+    const name = raw.trim()
+    return name && name !== '.' && name !== '..' ? name : t('未命名附件', 'Unnamed attachment')
+  }
   const item = screen?.item.message
   const filter = current.folder
   return (
@@ -418,7 +422,8 @@ export function Reader({ session, signOut, box, lock, onChange }: Props) {
                   {screen.item.attachments.map((file, i) => (
                     <div key={i} className="mail-attachment">
                       <Paperclip size={14} />
-                      <bdi>{file.filename}</bdi> · {bytes(file.size)} · {t('已隔离', 'Quarantined')}
+                      <bdi>{attachmentName(file.filename)}</bdi> · {bytes(file.size)} ·{' '}
+                      {t('已隔离', 'Quarantined')}
                     </div>
                   ))}
                   {screen.item.parts > 1 && (

@@ -76,6 +76,7 @@ An unlock applies to the current login for up to ten minutes. **Lock inbox** end
 
 - Search the sender or subject and filter by local calendar day. **All mail**, **Starred** and **Unread** include the inbox and archive. Spam and trash have their own views.
 - Read plain text in blocks. Attachment names, sizes and quarantine state are visible. No remote content loads. Sending, public email receipt and attachment downloads are disabled.
+- Older subjects and quarantined filenames may contain a leading or trailing byte-order mark. The reader hides these marks and uses a placeholder for an empty subject or a filename that becomes empty, a single dot or two dots. Storage checks use the original UTF-8 bytes.
 - Restore from trash to the previous folder. Permanent removal requires a password, an unused authenticator code and a final confirmation. If the response is lost, use **Check result** for that operation. Retained messages still count towards storage.
 
 Run the private browser tests with a matching Server binary. The ephemeral test adapter handles only synthetic messages.

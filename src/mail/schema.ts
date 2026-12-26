@@ -50,12 +50,14 @@ export const overview = z
 
 export const folders = ['inbox', 'unread', 'starred', 'all', 'archive', 'spam', 'trash'] as const
 export type Folder = (typeof folders)[number]
-const printable = (v: string) =>
-  scalar(v) && v === v.trim() && !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(v)
+const printable = (v: string) => scalar(v) && !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(v)
+// Older Server labels trimmed Unicode White_Space, which excludes U+FEFF.
+// Keep the original characters for byte accounting and update comparisons.
+const storedLabel = (v: string) => printable(v) && !/^\p{White_Space}|\p{White_Space}$/u.test(v)
 const sender = z
   .string()
   .max(254)
-  .refine(printable)
+  .refine((v) => printable(v) && v === v.trim())
   .refine(
     (v) =>
       v === v.toLowerCase() &&
@@ -64,7 +66,7 @@ const sender = z
 export const summary = z.strictObject({
   id: uuid,
   sender,
-  subject: z.string().refine((v) => printable(v) && encoder.encode(v).length <= 512),
+  subject: z.string().refine((v) => storedLabel(v) && encoder.encode(v).length <= 512),
   arrived_at: utc,
   size: size.positive(),
   attachment_count: z.int().min(0).max(32),
@@ -84,7 +86,7 @@ const attachment = z.strictObject({
     .string()
     .refine(
       (v) =>
-        printable(v) &&
+        storedLabel(v) &&
         v.length > 0 &&
         [...v].length <= 180 &&
         !/[\\/]/.test(v) &&
