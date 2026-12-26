@@ -7,7 +7,7 @@ import { ProtocolFault } from '../api/wire'
 import { describe } from '../api/problems'
 import { Owner, AgentProblem } from './client'
 import { sameDevice, type AgentDevice, type Inventory, type Preview } from './wire'
-import type { Confirmation } from './useAgents'
+import type { AgentRetry, Confirmation } from './useAgents'
 
 export type AgentAction = { kind: 'pair' } | { kind: 'replace' | 'revoke'; item: AgentDevice }
 
@@ -123,8 +123,8 @@ interface Props {
   inventory: Inventory
   stale: boolean
   csrf: string
-  retryAt: number
-  postpone: (until: number) => void
+  retryAt: AgentRetry
+  postpone: (update: (current: AgentRetry) => AgentRetry) => void
   dismiss: () => void
   expired: () => void
   complete: (confirmed?: Confirmation) => void
@@ -135,7 +135,7 @@ export function AgentDialog({
   inventory,
   stale,
   csrf,
-  retryAt,
+  retryAt: deadlines,
   postpone,
   dismiss,
   expired,
@@ -153,6 +153,9 @@ export function AgentDialog({
   const alive = useRef(false)
   const field = useRef<HTMLInputElement>(null)
   const revoking = action.kind === 'revoke'
+  // Adding and replacing share Server's pairing-code lookup limit.
+  const operation = revoking ? 'revoke' : 'pairing'
+  const retryAt = deadlines[operation]
   const existing = action.kind === 'pair' ? undefined : action.item
   const unavailable =
     stale ||
@@ -246,7 +249,8 @@ export function AgentDialog({
       if (e instanceof AgentProblem && e.code === 'agent_busy') {
         const time = Date.now()
         setNow(time)
-        postpone(time + (e.delay ?? 1000))
+        const until = time + (e.delay ?? 1000)
+        postpone((current) => ({ ...current, [operation]: Math.max(until, current[operation]) }))
       }
       // A missing confirmation response gives no evidence that the action
       // failed. Require a fresh inventory read before the next decision.

@@ -144,6 +144,8 @@ The data request sends a single-use bearer ticket only to the approved origin, w
 
 ## Pair an Agent
 
+Adding and replacing an installation share the pairing-code retry timer. A pause on pairing leaves revocation available. Revocation has its own timer. Closing a dialog preserves the timer and never resubmits a request.
+
 An account can keep more Agent devices than one listener has active slots. The workspace loads up to 128 at a time. Select **Next page** to continue and **First page** to restart. Search covers the current Agent batch and your SSH hosts. Private network requests also check for eligible online devices outside the current batch.
 
 With [DN7 Agent](https://github.com/Digital-Network-7/DN7-Agent/tree/main/tools/local) and Server enrollment enabled, select **Add device → Agent device**. Start pairing on the target device and enter its eight-digit code in the browser. Compare the full pairing ID and device name on both screens. Check the acknowledgment only when they match. Confirmation uses a separate, expiring challenge. Closing the dialog discards it.

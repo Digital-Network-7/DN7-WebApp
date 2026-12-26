@@ -81,7 +81,10 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const click = (page: Page, name: string) => button(page, name).click()
 async function open(page: Page) {
   await click(page, '添加设备')
-  await page.getByRole('button', { name: /^Agent 设备/ }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Agent 设备/ })
+    .click()
 }
 async function accessible(page: Page) {
   const { violations } = await new AxeBuilder({ page })
@@ -211,7 +214,7 @@ test('expired previews never confirm and a lost confirmation is not repeated', a
 })
 
 test('busy cooldown survives dialog dismissal with no automatic resubmit', async ({ page }) => {
-  await fixture(page)
+  const api = await fixture(page, [old])
   await open(page)
   let attempts = 0
   await page.route('**/agent/pairing/preview', (route) => {
@@ -224,7 +227,37 @@ test('busy cooldown survives dialog dismissal with no automatic resubmit', async
   await open(page)
   await page.getByLabel('一次性配对码').fill('01234567')
   await expect(page.getByRole('button', { name: /秒后重试/ })).toBeDisabled()
+  await click(page, '取消')
+  await click(page, '更换安装')
+  await expect(page.getByRole('button', { name: /秒后重试/ })).toBeDisabled()
+  await click(page, '取消')
+  await click(page, '撤销绑定')
+  await expect(button(page, '确认撤销')).toBeEnabled()
+  await click(page, '确认撤销')
+  await expect(page.getByRole('heading', { name: '添加第一台设备' })).toBeVisible()
+  expect(api.posts.map((post) => post.type)).toEqual(['agent.revoke'])
   expect(attempts).toBe(1)
+})
+test('a revocation cooldown survives reopening without blocking a pairing preview', async ({
+  page,
+}) => {
+  const api = await fixture(page, [old])
+  await page.route('**/agent/revoke', (route) =>
+    reply(route, 'owner.error', { code: 'busy', retry_after_ms: 60_000 }, 429),
+  )
+  await click(page, '撤销绑定')
+  await click(page, '确认撤销')
+  await expect(page.getByRole('button', { name: /秒后重试/ })).toBeDisabled()
+  await click(page, '取消')
+  await click(page, '撤销绑定')
+  await expect(page.getByRole('button', { name: /秒后重试/ })).toBeDisabled()
+  await click(page, '取消')
+  await open(page)
+  await page.getByLabel('一次性配对码').fill('01234567')
+  await expect(button(page, '核对设备')).toBeEnabled()
+  await click(page, '核对设备')
+  await expect(page.getByRole('dialog')).toContainText(pending.pairing_id)
+  expect(api.posts.map((post) => post.type)).toEqual(['pairing.preview'])
 })
 test('standby requires an exact online match and grants neither a terminal nor files', async ({
   page,

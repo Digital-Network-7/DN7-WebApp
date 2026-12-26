@@ -14,6 +14,7 @@ import {
 // establish presence, measurements and whether the owner can act on it.
 export type Confirmation = { binding: Binding; device_name: string; replace?: Binding }
 export type ListedAgent = AgentDevice & { verifying?: true }
+export type AgentRetry = { pairing: number; revoke: number }
 type Directory = Omit<Inventory, 'items'> & { items: ListedAgent[] }
 
 const disabled: Inventory = { enabled: false, items: [] }
@@ -24,7 +25,7 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
   const [standby, setStandby] = useState<StandbyList>()
   const [stale, setStale] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [retryAt, setRetryAt] = useState(0)
+  const [retryAt, setRetryAt] = useState<AgentRetry>({ pairing: 0, revoke: 0 })
   const active = useRef<AbortController | null>(null)
   const loaded = useRef<Position | null>(null)
   const retired = useRef<Binding | undefined>(undefined)
