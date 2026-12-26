@@ -20,16 +20,22 @@ interface Props {
 function DeviceFields({
   item,
   catalog,
+  identityId,
+  setIdentityId,
   tags,
   setTags,
 }: {
   item?: Device
   catalog: Catalog
+  identityId: string
+  setIdentityId: (id: string) => void
   tags: string[]
   setTags: (tags: string[]) => void
 }) {
   const { t } = useLocale()
   const groups = [...new Set(catalog.devices.map((device) => device.group).filter(Boolean))]
+  const linked = item?.identity_id
+  const missing = linked && !catalog.identities.some((identity) => identity.id === linked)
   function addTags(input: HTMLInputElement) {
     const additions = readTags(input.value)
     if (!additions.length) return
@@ -69,8 +75,15 @@ function DeviceFields({
       </div>
       <label>
         {t('SSH 身份', 'SSH identity')}
-        <select name="identity" defaultValue={item?.identity_id ?? ''}>
+        <select
+          name="identity"
+          value={identityId}
+          onChange={(event) => setIdentityId(event.target.value)}
+        >
           <option value="">{t('暂不关联', 'No identity')}</option>
+          {missing && (
+            <option value={linked}>{t('已关联身份尚未载入', 'Linked identity not loaded')}</option>
+          )}
           {catalog.identities.map((id) => (
             <option key={id.id} value={id.id}>
               {id.name} · {id.username}
@@ -78,6 +91,14 @@ function DeviceFields({
           ))}
         </select>
       </label>
+      {missing && identityId === linked && (
+        <p className="hint">
+          {t(
+            '保存其他修改会保留现有关联。可取消并刷新列表查看身份详情。',
+            'Saving other changes keeps this link. Cancel and refresh the list to check identity details.',
+          )}
+        </p>
+      )}
       <label>
         {t('分组', 'Group')}
         <input
@@ -184,6 +205,11 @@ export function Editor({ state, session, catalog, dismiss, saved, reload, signOu
   const { t } = useLocale()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  // Device and identity pages can reflect different snapshots. Only a
+  // deliberate change to the selector may clear the versioned device link.
+  const [identityId, setIdentityId] = useState(
+    state.action === 'save-device' ? (state.item?.identity_id ?? '') : '',
+  )
   const [tags, setTags] = useState<string[]>(
     state.action === 'save-device' ? (state.item?.tags ?? []) : [],
   )
@@ -228,7 +254,7 @@ export function Editor({ state, session, catalog, dismiss, saved, reload, signOu
           port: Number(get('port')),
           group: get('group'),
           tags: [...new Set([...tags, ...readTags(get('tags'))])],
-          identity_id: get('identity') || null,
+          identity_id: identityId || null,
         }
         const problem = validate(data, t)
         if (problem) {
@@ -263,7 +289,14 @@ export function Editor({ state, session, catalog, dismiss, saved, reload, signOu
       <form method="post" onSubmit={submit} autoComplete="off">
         <fieldset className="editor" disabled={busy}>
           {state.action === 'save-device' ? (
-            <DeviceFields item={state.item} catalog={catalog} tags={tags} setTags={setTags} />
+            <DeviceFields
+              item={state.item}
+              catalog={catalog}
+              identityId={identityId}
+              setIdentityId={setIdentityId}
+              tags={tags}
+              setTags={setTags}
+            />
           ) : state.action === 'save-identity' ? (
             <IdentityFields item={state.item} />
           ) : (

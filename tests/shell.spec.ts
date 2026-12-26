@@ -111,6 +111,50 @@ test('mobile device list, details and edit dialog fit a narrow viewport', async 
   await expect(page.getByRole('dialog')).toBeVisible()
   await fits(page)
 })
+test('preserves a newly linked identity missing from an earlier page until explicitly unlinked', async ({
+  page,
+}) => {
+  await mockCatalog(page)
+  const rows = Array.from({ length: 100 }, (_, index) => ({
+    ...host,
+    id: '12345678-1234-4234-8234-' + String(index).padStart(12, '0'),
+    name: 'node-' + index,
+  }))
+  const cursor = rows.at(-1)!.id
+  const linked = '45544444-4444-4444-8444-444444444444'
+  const last = { ...host, name: 'late-node', identity_id: linked, version: 3 }
+  const writes: unknown[] = []
+  await page.route('**/api/v1/devices**', (route) => {
+    const req = route.request()
+    if (req.method() === 'GET') {
+      const after = new URL(req.url()).searchParams.get('after')
+      if (!after) return route.fulfill({ json: { items: rows, next_cursor: cursor } })
+      expect(after).toBe(cursor)
+      return route.fulfill({ json: { items: [last], next_cursor: null } })
+    }
+    expect(req.method()).toBe('PUT')
+    expect(req.url().endsWith('/' + last.id)).toBe(true)
+    expect(req.headers()['if-match']).toBe('"' + (3 + writes.length) + '"')
+    const data = req.postDataJSON()
+    writes.push(data.identity_id)
+    return route.fulfill({ json: { ...last, ...data, version: 3 + writes.length } })
+  })
+  await page.goto('/')
+  await page.getByLabel('搜索设备或地址').fill(last.name)
+  await page.getByRole('button', { name: /late-node/ }).click()
+  await page.getByRole('button', { name: '编辑' }).click()
+  await expect(page.getByLabel('SSH 身份')).toHaveValue(linked)
+  await expect(page.getByRole('dialog')).toContainText('已关联身份')
+  await page.getByLabel('分组', { exact: true }).fill('Updated')
+  await page.getByRole('button', { name: '保存' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(writes).toEqual([linked])
+  await page.getByRole('button', { name: '编辑' }).click()
+  await page.getByLabel('SSH 身份').selectOption('')
+  await page.getByRole('button', { name: '保存' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(writes).toEqual([linked, null])
+})
 test('failed writes never clear a draft or display arbitrary server text', async ({ page }) => {
   await mockCatalog(page)
   await page.route('**/api/v1/devices/*', (route) =>

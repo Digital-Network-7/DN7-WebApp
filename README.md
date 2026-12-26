@@ -32,6 +32,8 @@ Open [localhost:5173](http://localhost:5173) in a current browser. Keep the host
 3. In **Devices**, add a hostname or bare IP, select the identity, and set the group and tags. Use ⌘K or Ctrl+K to search. An IPv6 host is stored without brackets.
 4. Follow the identity link to see all devices that reference it. Unlink an identity before deleting it.
 
+If an identity was linked while the list was loading, the device editor may show **Linked identity not loaded**. Saving other changes preserves the original link. Cancel and refresh to inspect it, or explicitly select **No identity** to unlink.
+
 Identity profiles contain metadata only. Never paste a real SSH password or private key into a field. SSH and file tasks have independent permissions. Agent enrollment alone does not grant either.
 
 ## Account and personal plans
