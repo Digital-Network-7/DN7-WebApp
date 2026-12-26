@@ -6,7 +6,7 @@ import { usePlan } from '../account/usePlan'
 import { Account } from '../account/Account'
 import { MiniLink } from '../account/MiniLinkDialog'
 import { Username } from '../account/Username'
-import { dn7Account, readName, type Profile } from '../account/names'
+import { address, dn7Account, readName, type Profile } from '../account/names'
 import { ApiProblem, registrationEnabled } from '../api/client'
 import { useFiles } from '../transfer/useFiles'
 import { useAgents, type Confirmation, type ListedAgent } from '../agent/useAgents'
@@ -288,6 +288,17 @@ export function Workspace({ session, signOut }: Props) {
   const [networksOpen, setNetworksOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState<'rail' | 'account'>()
   const [email, setEmail] = useState(session.user.email)
+  const latestName = useRef<Pick<Profile, 'revision' | 'name'> | null>(null)
+  const acceptName = useCallback(({ revision, name }: Profile) => {
+    // A visibility refresh may have read both the name and login before a
+    // rename, then delivered its final response after the confirmed write.
+    const last = latestName.current
+    if (last && (revision < last.revision || (revision === last.revision && name !== last.name)))
+      return false
+    latestName.current = { revision, name }
+    setEmail(address(name))
+    return true
+  }, [])
   const [username, setUsername] = useState<Profile | 'edit' | null>(null)
   const canRename = registrationEnabled() && dn7Account(email)
   const accountSession = useMemo(
@@ -304,8 +315,7 @@ export function Workspace({ session, signOut }: Props) {
       request = next
       try {
         const profile = await readName(session, next.signal)
-        if (next.signal.aborted) return
-        setEmail(profile.name + '@dn7.cn')
+        if (next.signal.aborted || !acceptName(profile)) return
         if (prompt && profile.suggest_name && !document.querySelector('dialog[open]'))
           setUsername(profile)
       } catch (error) {
@@ -321,7 +331,7 @@ export function Workspace({ session, signOut }: Props) {
       request?.abort()
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [session, signOut])
+  }, [session, signOut, acceptName])
   const { plan, verified } = usePlan(session, accountOpen, signOut)
   const [agentModal, setAgentModal] = useState<AgentAction | 'choose' | null>(null)
   const [agentId, setAgentId] = useState<string>()
@@ -724,7 +734,7 @@ export function Workspace({ session, signOut }: Props) {
         <Username
           session={session}
           signOut={signOut}
-          changed={setEmail}
+          changed={acceptName}
           suggestion={username === 'edit' ? undefined : username}
           dismiss={() => {
             setUsername(null)

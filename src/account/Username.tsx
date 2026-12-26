@@ -20,7 +20,7 @@ import { NameField } from './NameField'
 interface Props {
   session: Session
   signOut: SignOut
-  changed: (email: string) => void
+  changed: (profile: Profile) => boolean
   dismiss: () => void
   suggestion?: Profile
 }
@@ -66,7 +66,7 @@ export function Username({ session, signOut, changed, dismiss, suggestion }: Pro
     try {
       const next = await readName(session, pending.signal)
       if (pending.signal.aborted) return
-      changed(address(next.name))
+      if (!changed(next)) throw new ApiProblem('version_conflict', 412)
       setProfile(next)
       setUnconfirmed(false)
     } catch (e) {
@@ -126,10 +126,10 @@ export function Username({ session, signOut, changed, dismiss, suggestion }: Pro
     setProblem(undefined)
     try {
       const next = await changeName(session, profile, choice, password)
+      if (!changed(next)) throw new ApiProblem('version_conflict', 412)
       setChoice(undefined)
       setInitial('')
       setProfile(next)
-      changed(address(next.name))
       setSaved(true)
     } catch (error) {
       // Never replay a release or a password after a transport failure.
