@@ -137,6 +137,65 @@ async function stopBeforeRedeem(page) {
   log('Verified Server cancellation before ticket redemption and no remote publication')
 }
 
+// Delay the original POST before Server ever sees it. The status, the
+// negative decision and the eventual conflict all come from the live service.
+async function lateCreation(page) {
+  const delayed = await page.context().newPage()
+  try {
+    delayed.setDefaultTimeout(15000)
+    await delayed.goto(origin)
+    await click(delayed, 'SFTP')
+    await expect(button(delayed, '下载 welcome.txt')).toBeVisible()
+    let initial
+    const operations = []
+    const uploads = []
+    delayed.on('request', (req) => {
+      if (req.url().startsWith(fileOrigin + '/transfer/v1/upload/')) uploads.push(req.method())
+      if (req.method() === 'POST' && req.url().startsWith(authority))
+        operations.push(req.url().slice(authority.length))
+    })
+    await delayed.route(
+      authority,
+      async (route) => {
+        const req = route.request()
+        expect(req.method()).toBe('POST')
+        const headers = req.headers()
+        initial = {
+          headers: {
+            'content-type': 'application/json',
+            'idempotency-key': headers['idempotency-key'],
+            'x-csrf-token': headers['x-csrf-token'],
+          },
+          body: req.postData(),
+        }
+        await route.abort()
+      },
+      { times: 1 },
+    )
+    const missing = delayed.waitForResponse(authority + '/status')
+    await send(delayed, 'delayed.bin', Buffer.from('never published'))
+    expect((await missing).status()).toBe(404)
+    const closed = delayed.waitForResponse(authority + '/reconcile')
+    await click(delayed, '核对并阻止迟到创建')
+    const result = await closed
+    expect(result.status()).toBe(200)
+    expect(await result.json()).toEqual({ created: false })
+    await click(delayed, '移除任务 delayed.bin')
+    expect(operations).toEqual(['', '/status', '/reconcile'])
+    // Only the test transport releases the held request. No app retry.
+    const response = await delayed.evaluate(async (init) => {
+      const r = await fetch('/api/v1/transfers', { ...init, method: 'POST', redirect: 'error' })
+      return [r.status, (await r.json()).error?.code]
+    }, initial)
+    expect(response).toEqual([409, 'operation_conflict'])
+    expect(uploads).toEqual([])
+    log('Verified missing status, explicit reconciliation and rejection of a delayed upload intent')
+  } finally {
+    await delayed.close()
+    await page.bringToFront()
+  }
+}
+
 async function desktop(page, terminal) {
   const input = terminal.locator('.xterm-helper-textarea')
   await input.focus()
@@ -190,6 +249,7 @@ async function exercise(page, account) {
   await verifyNoReplace(bytes)
   await desktop(page, terminal)
   await stopBeforeRedeem(page)
+  await lateCreation(page)
   await click(page, '关闭终端 OpenSSH PTY')
   await expect(terminal).toHaveCount(0)
   await refresh(page)
