@@ -290,7 +290,7 @@ test('requires an explicit reconciliation after a lost creation and a missing lo
 test('handles a lost PUT response as uncertain, including cleanup and status-only follow-up', async ({
   page,
 }) => {
-  const { api } = await fixture(page, ['upload'])
+  const { api } = await fixture(page, ['upload', 'download'])
   api.dropped = true
   api.outcome = 'uncertain'
   await click(page, 'SFTP')
@@ -313,6 +313,16 @@ test('handles a lost PUT response as uncertain, including cleanup and status-onl
   await expect(page.getByRole('alert')).toContainText('相同路径')
   expect(api.requests).toHaveLength(1)
   expect(api.data).toEqual(['upload'])
+  api.outcome = 'succeeded'
+  await page.getByLabel('远端文件路径').fill('nested/new.bin')
+  await click(page, '下载')
+  await expect(button(page, '保存到本机')).toBeVisible()
+  await click(page, '移除任务 new.bin')
+  await expect(page.getByText('提交待确认')).toBeVisible()
+  await expect(page.getByText(/可单独下载/)).toBeVisible()
+  await expect(button(page, '移除任务 new.bin')).toHaveCount(0)
+  expect(api.data).toEqual(['upload', 'download'])
+  expect(api.deletes).toBe(0)
 })
 test('keeps a transfer independent of the dock and cancels it exactly once', async ({ page }) => {
   const { api, release } = await fixture(page, ['upload'])

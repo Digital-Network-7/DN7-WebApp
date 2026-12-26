@@ -108,7 +108,7 @@ it('releases the buffer after a size refusal and never reserves it again for a s
   await check
   expect(refused.phase).toBe('failed')
   expect(refused.blob).toBeUndefined()
-  expect(queue.blocked(host, direct.path)).toBe(false)
+  expect(queue.blocked(host, direct.path, 'download')).toBe(false)
   expect(render(queue, 'en')).toContain('available')
   expect(render(queue, 'zh-CN')).toContain('可用')
 })
@@ -125,7 +125,7 @@ it('keeps staged bytes private and reserved while verifying a complete download'
   const task = queue.snapshot().jobs[0]!
   await vi.waitFor(() => expect(task.phase).toBe('confirming'))
   expect(queue.available).toBe(BigInt(memoryLimit) - 3n)
-  expect(queue.blocked(host, direct.path)).toBe(true)
+  expect(queue.blocked(host, direct.path, 'download')).toBe(true)
   expect(render(queue, 'zh-CN')).toContain('正在核对下载')
   expect(render(queue, 'en')).toContain('Cancel task')
   expect(render(queue, 'en')).not.toContain('Save a copy')
@@ -227,6 +227,54 @@ it('withdraws staged files for only one device and preserves other device grants
   expect(await queue.start(host, direct)).toBe('stale')
   expect(api.issue).toHaveBeenCalledOnce()
   expect(api.cancel).not.toHaveBeenCalled()
+})
+it('uses an independent download grant while preserving an uncertain upload and its write lock', async () => {
+  const { queue, api } = setup()
+  const upload = {
+    operation: 'upload' as const,
+    path: direct.path,
+    file: new File(['abc'], direct.path),
+  }
+  const readId = '45282f26-4fcc-4461-b5ed-8bdf599f0fbd'
+  api.issue.mockResolvedValueOnce(grant('upload')).mockResolvedValueOnce(grant('download', readId))
+  api.status
+    .mockResolvedValueOnce(report('upload', 'uncertain'))
+    .mockResolvedValueOnce({ ...report('download'), transfer_id: readId })
+  const response = download()
+  response.headers.set('X-DN7-Transfer-Id', readId)
+  const fetch = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce(response)
+  vi.stubGlobal('fetch', fetch)
+  await queue.start(host, upload)
+  const original = queue.snapshot().jobs[0]!
+  await vi.waitFor(() => expect(original.phase).toBe('uncertain'))
+  expect(await queue.start(host, upload)).toBe('busy')
+  expect(await queue.start(host, direct)).toBeUndefined()
+  const read = queue.snapshot().jobs[0]!
+  await vi.waitFor(() => expect(read.phase).toBe('staged'))
+  expect(read.remoteId).toBe(readId)
+  expect(await queue.start(host, direct)).toBe('busy')
+  queue.dismiss(read)
+  queue.dismiss(original)
+  expect(queue.snapshot().jobs).toEqual([original])
+  expect(original.remoteId).toBe(id)
+  expect(original.phase).toBe('uncertain')
+  expect(await queue.start(host, upload)).toBe('busy')
+  expect(api.issue).toHaveBeenCalledTimes(2)
+  expect(api.issue.mock.calls[0]![0].key).not.toBe(api.issue.mock.calls[1]![0].key)
+  expect(api.cancel).not.toHaveBeenCalled()
+})
+it('does not allow a parallel download while upload creation is still unknown', async () => {
+  const { queue, api } = setup()
+  api.issue.mockRejectedValue(new ApiProblem('network'))
+  api.recover.mockRejectedValue(new ApiProblem('not_found', 404))
+  await queue.start(host, {
+    operation: 'upload',
+    path: direct.path,
+    file: new File(['abc'], direct.path),
+  })
+  await vi.waitFor(() => expect(queue.snapshot().jobs[0]!.phase).toBe('review'))
+  expect(await queue.start(host, direct)).toBe('busy')
+  expect(api.issue).toHaveBeenCalledOnce()
 })
 it('revoking host approval cannot replay a transfer or discard its uncertain outcome', async () => {
   const { queue, api } = setup()

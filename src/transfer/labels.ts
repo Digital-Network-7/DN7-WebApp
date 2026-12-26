@@ -37,6 +37,15 @@ export function statusText(job: Task, t: Translate) {
 }
 
 export function detailText(job: Task, t: Translate) {
+  if (
+    job.phase === 'uncertain' &&
+    job.record?.phase === 'uncertain' &&
+    job.target.operations.includes('download')
+  )
+    return t(
+      '文件可能已发布。可单独下载同一路径核对内容。下载不会确认上传结果，请勿重复上传。',
+      'The file may have been published. Download the same path separately to inspect it. This cannot confirm the upload. Do not upload again.',
+    )
   if (job.phase === 'uncertain')
     return t(
       '文件可能已发布。请先核对远端文件，避免重复上传。',

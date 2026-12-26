@@ -156,7 +156,7 @@ export function Browser({ queue, target, listing }: Props) {
     setIssue(undefined)
     if (picking) return
     if (!path || !validPath(path)) return setIssue('invalid')
-    if (queue.blocked(target, path)) return setIssue('busy')
+    if (queue.blocked(target, path, 'download')) return setIssue('busy')
     if (bytes && BigInt(bytes) > limit) return setIssue('limit')
     if (!native && bytes && BigInt(bytes) > queue.available) return setIssue('memory')
     let handle: FileSystemFileHandle | undefined

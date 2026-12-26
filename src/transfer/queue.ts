@@ -143,13 +143,20 @@ export class FileQueue {
     this.send({ listing })
     void listing.start()
   }
-  blocked(target: Target, path: string) {
-    return this.state.jobs.some(
-      (job) =>
-        matches(target, job.target) &&
-        job.path === path &&
-        (job.active || job.canCheck || !!job.blob),
-    )
+  blocked(target: Target, path: string, operation: FileInput['operation']) {
+    return this.state.jobs.some((job) => {
+      if (!matches(target, job.target) || job.path !== path) return false
+      // A separately authorized read can help inspect a possible publication.
+      // It cannot resolve that upload or remove its protection against replay.
+      if (
+        operation === 'download' &&
+        job.operation === 'upload' &&
+        job.phase === 'uncertain' &&
+        job.record?.phase === 'uncertain'
+      )
+        return false
+      return job.active || job.canCheck || !!job.blob
+    })
   }
   async start(target: Target, selection: FileInput) {
     if (selection.operation !== 'download' || !selection.handle)
@@ -177,7 +184,7 @@ export class FileQueue {
   }
   private accept(target: Target, selection: FileInput, release?: () => void) {
     if (this.access !== target || !target.operations.includes(selection.operation)) return 'stale'
-    if (this.blocked(target, selection.path)) return 'busy'
+    if (this.blocked(target, selection.path, selection.operation)) return 'busy'
     if (selection.operation === 'download' && !selection.handle) {
       selection = { ...selection, available: this.available }
       if (selection.bytes && BigInt(selection.bytes) > this.available) return 'memory'
