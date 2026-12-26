@@ -41,6 +41,11 @@ export function TaskActions({ job }: { job: Task }) {
           {t('查询状态', 'Verify status')}
         </button>
       )}
+      {job.canResolveCreation && (
+        <button className="secondary" onClick={() => void job.resolveCreation()}>
+          {t('核对并阻止迟到创建', 'Check and block late creation')}
+        </button>
+      )}
       {job.canCancel && (
         <button className="secondary" onClick={() => job.cancel()}>
           {t('取消任务', 'Cancel task')}

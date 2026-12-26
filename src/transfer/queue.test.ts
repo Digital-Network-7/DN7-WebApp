@@ -1,4 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { ApiProblem } from '../api/client'
+import { LocaleProvider } from '../ui/locale'
+import { Jobs } from './Jobs'
 import { catalog, download, grant, id, report, target } from '../../tests/file-helpers'
 import { memoryLimit } from './download'
 import { FileQueue } from './queue'
@@ -12,6 +17,7 @@ function setup() {
   const api = {
     issue: vi.fn<Control['issue']>().mockResolvedValue(grant('download')),
     recover: vi.fn<Control['recover']>(),
+    reconcile: vi.fn<Control['reconcile']>(),
     status: vi.fn<Control['status']>().mockResolvedValue(report('download')),
     cancel: vi.fn<Control['cancel']>().mockResolvedValue(report('download', 'cancelled', 0, 1)),
   }
@@ -21,6 +27,40 @@ function setup() {
   queue.open(host)
   return { queue, api }
 }
+function render(queue: FileQueue, lang: string) {
+  vi.stubGlobal('localStorage', { getItem: () => lang })
+  return renderToStaticMarkup(
+    createElement(LocaleProvider, {
+      children: createElement(Jobs, { queue, jobs: queue.snapshot().jobs }),
+    }),
+  )
+}
+it('offers a distinct explicit check after a missing lookup, then permits dismissal and a fresh request', async () => {
+  const { queue, api } = setup()
+  api.issue.mockRejectedValue(new ApiProblem('unavailable', 503))
+  api.recover.mockRejectedValue(new ApiProblem('not_found', 404))
+  api.reconcile.mockResolvedValue({ created: false })
+  await queue.start(host, direct)
+  const task = queue.snapshot().jobs[0]!
+  await vi.waitFor(() => expect(task.phase).toBe('review'))
+  queue.dismiss(task)
+  expect(await queue.start(host, direct)).toBe('busy')
+  expect(render(queue, 'en')).toContain('Check and block late creation')
+  expect(render(queue, 'en')).not.toContain('Dismiss task')
+  expect(render(queue, 'zh-CN')).toContain('核对并阻止迟到创建')
+  await task.verify()
+  expect(api.reconcile).not.toHaveBeenCalled()
+  expect(api.issue).toHaveBeenCalledOnce()
+  await task.resolveCreation()
+  expect(task.phase).toBe('failed')
+  expect(render(queue, 'en')).toContain('Dismiss task')
+  expect(render(queue, 'zh-CN')).toContain('任务未创建')
+  queue.dismiss(task)
+  expect(queue.snapshot().jobs).toHaveLength(0)
+  expect(await queue.start(host, direct)).toBeUndefined()
+  expect(api.issue).toHaveBeenCalledTimes(2)
+  expect(api.issue.mock.calls[1]![0].key).not.toBe(api.issue.mock.calls[0]![0].key)
+})
 it('reserves a shared buffer budget, frees a dismissed Blob, and drops staged data on revocation', async () => {
   const { queue, api } = setup()
   vi.stubGlobal(

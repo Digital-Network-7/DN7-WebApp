@@ -24,7 +24,8 @@ export type Phase =
   | 'review'
   | 'uncertain'
   | 'staged'
-type Issue = 'grant' | 'denied' | 'invalid' | 'save' | 'incomplete' | 'limit' | 'lost'
+type Issue =
+  'grant' | 'denied' | 'invalid' | 'save' | 'incomplete' | 'limit' | 'lost' | 'not-created'
 export type Selection =
   | { operation: 'list'; path: string }
   | { operation: 'upload'; path: string; file: File }
@@ -35,7 +36,25 @@ export type Selection =
       handle?: FileSystemFileHandle
       available?: bigint
     }
-export type Control = Pick<TransferApi, 'issue' | 'status' | 'cancel' | 'recover'>
+export type Control = Pick<TransferApi, 'issue' | 'status' | 'cancel' | 'recover' | 'reconcile'>
+
+function creationRefusal(error: unknown): Issue | undefined {
+  if (!(error instanceof ApiProblem)) return
+  if (error.status === 503 && error.code === 'relay_unavailable') return 'not-created'
+  if (
+    error.status === 403 &&
+    ['forbidden', 'origin_denied', 'csrf_invalid', 'transfer_denied'].includes(error.code)
+  )
+    return 'denied'
+  if (
+    (error.status === 400 && error.code === 'invalid_input') ||
+    (error.status === 401 && error.code === 'unauthorized') ||
+    (error.status === 413 && error.code === 'payload_too_large') ||
+    (error.status === 415 && error.code === 'unsupported_media_type') ||
+    (error.status === 429 && error.code === 'rate_limited')
+  )
+    return 'grant'
+}
 
 const pollEvery = 900
 function pause(ms: number, signal: AbortSignal) {
@@ -78,6 +97,8 @@ export class Task {
   private readonly stop = new AbortController()
   private checking = false
   private started = false
+  private receivedGrant = false
+  private missing = false
   private timer?: ReturnType<typeof setTimeout>
   private polling?: AbortController
   private sent = false
@@ -131,9 +152,14 @@ export class Task {
   get canCheck() {
     return this.phase === 'review' || this.phase === 'uncertain'
   }
+  get canResolveCreation() {
+    return this.phase === 'review' && this.missing && !this.receivedGrant && !this.remoteId
+  }
   get canCancel() {
     return (
-      !this.cancelled && ['authorizing', 'streaming', 'committing', 'review'].includes(this.phase)
+      !this.cancelled &&
+      !this.canResolveCreation &&
+      ['authorizing', 'streaming', 'committing', 'review'].includes(this.phase)
     )
   }
   private set(phase: Phase, issue?: Issue) {
@@ -196,7 +222,7 @@ export class Task {
       case 'succeeded':
         // An authority can confirm publication of an upload. Remote delivery
         // alone cannot prove a complete local file or a verified directory.
-        if (this.operation === 'upload' && this.sent) this.set('succeeded')
+        if (this.operation === 'upload') this.set(this.sent ? 'succeeded' : 'uncertain')
         else
           this.set(
             'failed',
@@ -214,13 +240,21 @@ export class Task {
     this.cancellation ??= this.api.cancel(id).catch(() => undefined)
     return this.cancellation
   }
-  private async reconcile(cancel: boolean) {
+  private async check(mode: 'read' | 'cancel' | 'creation') {
     if (this.checking) return
     this.checking = true
     const issue = this.issue
+    const cancel = mode === 'cancel'
     this.set(cancel ? 'cancelling' : 'checking', issue)
     try {
+      if (mode === 'creation') {
+        const result = await this.api.reconcile(this.intent)
+        if (result.created) this.resolve(result.status)
+        else this.set('failed', 'not-created')
+        return
+      }
       if (!this.remoteId) {
+        this.missing = false
         const found = await this.api.recover(this.intent)
         this.apply(found)
         if (!cancel || !['pending', 'streaming', 'committing'].includes(found.phase)) {
@@ -234,15 +268,30 @@ export class Task {
         : await this.api.status(this.remoteId)
       ensure(result)
       this.resolve(result)
-    } catch {
-      // Only read-only verification can follow an indeterminate commit.
-      this.set(this.record?.phase === 'uncertain' ? 'uncertain' : 'review', issue ?? 'lost')
+    } catch (error) {
+      // A snapshot can miss an in-flight create. Only a deliberate call to
+      // /reconcile can block it. Legacy 404/405 responses prove nothing.
+      if (
+        mode !== 'creation' &&
+        !this.remoteId &&
+        error instanceof ApiProblem &&
+        error.status === 404 &&
+        error.code === 'not_found'
+      )
+        this.missing = true
+      const unconfirmed =
+        this.record?.phase === 'uncertain' ||
+        (this.operation === 'upload' && this.record?.phase === 'succeeded')
+      this.set(unconfirmed ? 'uncertain' : 'review', issue ?? 'lost')
     } finally {
       this.checking = false
     }
   }
   async verify() {
-    if (this.canCheck) await this.reconcile(false)
+    if (this.canCheck) await this.check('read')
+  }
+  async resolveCreation() {
+    if (this.canResolveCreation) await this.check('creation')
   }
   cancel() {
     if (!this.canCancel) return
@@ -251,7 +300,7 @@ export class Task {
     if (this.remoteId) void this.cancelRemote(this.remoteId)
     this.stop.abort()
     this.stopPolling()
-    if (this.phase === 'review') void this.reconcile(true)
+    if (this.phase === 'review') void this.check('cancel')
     else this.set('cancelling')
   }
   private async confirmDownload() {
@@ -284,6 +333,7 @@ export class Task {
     let saving = false
     try {
       const grant = await this.api.issue(this.intent)
+      this.receivedGrant = true
       destination(this.target, this.intent.request, grant)
       this.remoteId = grant.transfer_id
       signal.throwIfAborted()
@@ -338,14 +388,9 @@ export class Task {
         return
       }
       if (sink) await sink.abort().catch(() => {})
-      if (
-        !this.remoteId &&
-        error instanceof ApiProblem &&
-        error.status >= 400 &&
-        error.status < 500 &&
-        error.status !== 408
-      ) {
-        this.set('failed', error.status === 403 ? 'denied' : 'grant')
+      const refusal = !this.receivedGrant && creationRefusal(error)
+      if (refusal) {
+        this.set('failed', refusal)
         return
       }
       this.issue ??=
@@ -354,7 +399,7 @@ export class Task {
           : error instanceof ProtocolFault
             ? 'invalid'
             : 'lost'
-      await this.reconcile(this.cancelled || (!this.sent && !!this.remoteId))
+      await this.check(this.cancelled || (!this.sent && !!this.remoteId) ? 'cancel' : 'read')
     }
   }
 }

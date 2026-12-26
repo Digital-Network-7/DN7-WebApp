@@ -17,6 +17,10 @@ import {
 
 const control = 'transfers'
 const failure = z.strictObject({ error: z.strictObject({ code: z.string() }) })
+const reconciliation = z.discriminatedUnion('created', [
+  z.strictObject({ created: z.literal(false) }),
+  z.strictObject({ created: z.literal(true), status }),
+])
 
 export interface Intent {
   key: string
@@ -82,6 +86,10 @@ export class TransferApi {
   }
   async recover(op: Intent) {
     return decode(await this.request('/status', 'POST', op), status)
+  }
+  // Unlike /status, a negative result prevents a late create under this key.
+  async reconcile(op: Intent) {
+    return decode(await this.request('/reconcile', 'POST', op), reconciliation)
   }
   async status(id: string, signal?: AbortSignal) {
     ensure(uuid.safeParse(id).success)

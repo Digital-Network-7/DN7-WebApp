@@ -45,12 +45,22 @@ export function detailText(job: Task, t: Translate) {
       '文件已核验，保存在本页内存中。请在关闭本页前保存。',
       'Verified and held in memory. Save your copy before leaving this page.',
     )
+  if (job.canResolveCreation)
+    return t(
+      '暂未查到任务。查询状态只读。选择核对后，服务器会返回已有任务的状态，或阻止原请求稍后创建任务。未确认前请勿重试。',
+      'No task found yet. Verify status is read-only. The second action checks for an existing task and blocks the original request if it has not arrived. Wait for confirmation before retrying.',
+    )
   if (job.phase === 'review')
     return t(
       '结果尚未确认。查询状态不会重新传输。',
       'The result is unknown. Checking status will not repeat the transfer.',
     )
   switch (job.issue) {
+    case 'not-created':
+      return t(
+        '任务未创建。可以移除记录并重新操作。',
+        'No task was created. You can dismiss this entry and try again.',
+      )
     case 'denied':
       return t('无操作权限，请刷新设备列表。', 'Permission denied. Refresh the device list.')
     case 'grant':

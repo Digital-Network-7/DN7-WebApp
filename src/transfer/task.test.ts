@@ -14,10 +14,88 @@ function control(op: Operation = 'upload') {
   return {
     issue: vi.fn<Control['issue']>().mockResolvedValue(grant(op)),
     recover: vi.fn<Control['recover']>().mockResolvedValue(report(op, 'pending', 0, 0)),
+    reconcile: vi.fn<Control['reconcile']>(),
     status: vi.fn<Control['status']>().mockResolvedValue(report(op)),
     cancel: vi.fn<Control['cancel']>().mockResolvedValue(report(op, 'cancelled', 0, 1)),
   }
 }
+it('releases a definitive pre-creation refusal without replay or reconciliation', async () => {
+  const api = control()
+  api.issue.mockRejectedValue(new ApiProblem('relay_unavailable', 503))
+  const task = new Task(target, upload, api, vi.fn())
+  await task.start()
+  expect(task.phase).toBe('failed')
+  expect(task.issue).toBe('not-created')
+  expect(api.issue).toHaveBeenCalledOnce()
+  expect(api.recover).not.toHaveBeenCalled()
+  expect(api.reconcile).not.toHaveBeenCalled()
+})
+it.each([
+  new ApiProblem('not_found', 404),
+  new ApiProblem('method_not_allowed', 405),
+  new ApiProblem('operation_conflict', 409),
+  new ApiProblem('timeout'),
+])(
+  'keeps an unresolved creation blocked when explicit reconciliation fails with %o',
+  async (error) => {
+    const api = control()
+    api.issue.mockRejectedValue(error)
+    api.recover
+      .mockRejectedValueOnce(new ApiProblem('unavailable', 404))
+      .mockRejectedValue(new ApiProblem('not_found', 404))
+    api.reconcile.mockRejectedValue(error)
+    const task = new Task(target, upload, api, vi.fn())
+    await task.start()
+    expect(task.phase).toBe('review')
+    expect(task.canResolveCreation).toBe(false)
+    await task.resolveCreation()
+    await task.verify()
+    expect(task.canResolveCreation).toBe(true)
+    expect(api.reconcile).not.toHaveBeenCalled()
+    await Promise.all([task.resolveCreation(), task.resolveCreation(), task.verify()])
+    expect(api.reconcile).toHaveBeenCalledExactlyOnceWith(api.issue.mock.calls[0]![0])
+    expect(task.phase).toBe('review')
+    expect(api.cancel).not.toHaveBeenCalled()
+    expect(api.issue).toHaveBeenCalledOnce()
+  },
+)
+it('retains a reconciled upload status without a ticket, replay or cancellation of a possible commit', async () => {
+  const api = control()
+  api.issue.mockRejectedValue(new ApiProblem('network'))
+  api.recover.mockRejectedValue(new ApiProblem('not_found', 404))
+  api.reconcile
+    .mockResolvedValueOnce({ created: true, status: report('download') })
+    .mockResolvedValueOnce({ created: true, status: report('upload', 'uncertain') })
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const task = new Task(target, upload, api, vi.fn())
+  await task.start()
+  await task.resolveCreation()
+  expect(task.phase).toBe('review')
+  expect(task.remoteId).toBeUndefined()
+  await task.resolveCreation()
+  expect(task.phase).toBe('uncertain')
+  expect(task.remoteId).toBe(id)
+  await task.verify()
+  expect(task.phase).toBe('uncertain')
+  expect(task.canResolveCreation).toBe(false)
+  task.cancel()
+  await task.start()
+  expect(fetch).not.toHaveBeenCalled()
+  expect(api.cancel).not.toHaveBeenCalled()
+  expect(api.issue).toHaveBeenCalledOnce()
+})
+it('never offers a negative creation check after receiving a grant', async () => {
+  const api = control()
+  api.issue.mockResolvedValue({ ...grant('upload'), expires_at: '2000-01-01T00:00:00.000Z' })
+  api.recover.mockRejectedValue(new ApiProblem('not_found', 404))
+  const task = new Task(target, upload, api, vi.fn())
+  await task.start()
+  expect(task.phase).toBe('review')
+  expect(task.canResolveCreation).toBe(false)
+  await task.resolveCreation()
+  expect(api.reconcile).not.toHaveBeenCalled()
+})
 function local() {
   const stream = {
     write: vi.fn().mockResolvedValue(undefined),

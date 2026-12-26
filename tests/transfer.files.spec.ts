@@ -216,6 +216,53 @@ test('requires confirmation, handles zero bytes and forbids an existing destinat
   })
   expect(api.data).toEqual(['list', 'upload'])
 })
+test('requires an explicit reconciliation after a lost creation and a missing lookup', async ({
+  page,
+}) => {
+  const { api } = await fixture(page, ['upload'])
+  const paths: string[] = []
+  const keys = new Set<string | undefined>()
+  const bodies = new Set<string | null>()
+  let supported = false
+  await page.route('**/api/v1/transfers**', async (route) => {
+    const request = route.request()
+    expect(request.method()).toBe('POST')
+    expect(request.headers()['x-csrf-token']).toBe(csrf)
+    keys.add(request.headers()['idempotency-key'])
+    bodies.add(request.postData())
+    const path = new URL(request.url()).pathname.split('/').at(-1)!
+    paths.push(path)
+    if (path === 'transfers')
+      return route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } })
+    if (path === 'status')
+      return route.fulfill({ status: 404, json: { error: { code: 'not_found' } } })
+    expect(path).toBe('reconcile')
+    return supported
+      ? route.fulfill({ json: { created: false } })
+      : route.fulfill({ status: 405, json: { error: { code: 'method_not_allowed' } } })
+  })
+  await click(page, 'SFTP')
+  await select(page)
+  await click(page, '确认上传')
+  const reconcile = '核对并阻止迟到创建'
+  await expect(button(page, reconcile)).toBeVisible()
+  await expect(button(page, '移除任务 new.bin')).toHaveCount(0)
+  await click(page, '查询状态')
+  await expect(button(page, reconcile)).toBeVisible()
+  expect(paths).toEqual(['transfers', 'status', 'status'])
+  await click(page, reconcile)
+  await expect(button(page, reconcile)).toBeVisible()
+  await expect(button(page, '移除任务 new.bin')).toHaveCount(0)
+  supported = true
+  await click(page, reconcile)
+  await expect(page.getByText(/任务未创建/)).toBeVisible()
+  await click(page, '移除任务 new.bin')
+  expect(paths).toEqual(['transfers', 'status', 'status', 'reconcile', 'reconcile'])
+  expect(keys.size).toBe(1)
+  expect(keys.has(undefined)).toBe(false)
+  expect(bodies.size).toBe(1)
+  expect(api.data).toEqual([])
+})
 test('handles a lost PUT response as uncertain, including cleanup and status-only follow-up', async ({
   page,
 }) => {
