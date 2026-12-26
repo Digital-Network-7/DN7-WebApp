@@ -3,7 +3,7 @@ import { ChartNoAxesCombined, ChevronDown, ChevronRight, RefreshCw } from 'lucid
 import { ApiProblem } from '../../api/client'
 import type { Session, SignOut } from '../../api/models'
 import { useLocale } from '../../ui/locale'
-import type { Binding } from '../wire'
+import type { AgentDevice } from '../wire'
 import { monitoring, type Query, type Save } from './api'
 import { windows, type Period, type Report } from './model'
 import { formatTime } from './series'
@@ -12,7 +12,7 @@ import { PolicyEditor, type Edit } from './Policy'
 import { Trend } from './Trend'
 import './monitoring.css'
 
-type Props = { session: Session; signOut: SignOut; binding: Binding }
+type Props = { session: Session; signOut: SignOut; binding: AgentDevice }
 type Failure = 'unavailable' | 'conflict' | 'missing' | 'uncertain'
 const first: Query = { period: 'hour' }
 
@@ -216,6 +216,9 @@ function Contents(props: Props) {
         <>
           <Alerts
             report={report}
+            latestCpu={
+              report.online && props.binding.online ? props.binding.metrics?.cpu_busy_bp : undefined
+            }
             busy={busy}
             paged={!!query.before}
             older={(before) => void refresh({ period: query.period, before })}

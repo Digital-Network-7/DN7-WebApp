@@ -27,6 +27,7 @@ function Entry({ item }: { item: Episode }) {
         <strong>{kind}</strong>
         {item.threshold_percent !== null && (
           <span>
+            {t('触发时 ', 'At trigger ')}
             {reading(item.observed_bp)} · {t('阈值 ', 'Limit ')}
             {item.threshold_percent}%
           </span>
@@ -45,12 +46,14 @@ function Entry({ item }: { item: Episode }) {
 
 export function Alerts({
   report,
+  latestCpu,
   busy,
   older,
   first,
   paged,
 }: {
   report: Report
+  latestCpu?: number
   busy: boolean
   older: (before: string) => void
   first: () => void
@@ -59,6 +62,7 @@ export function Alerts({
   const { t } = useLocale()
   const { active, recent, next } = report.alerts
   const recording = report.policy.enabled
+  const interrupted = active.some((a) => a.kind === 'offline' || a.kind === 'no_data')
   return (
     <div className="monitor-alerts">
       <div aria-live="polite" aria-atomic="true">
@@ -81,7 +85,17 @@ export function Alerts({
             ))}
           </ul>
         )}
-        {active.some((a) => a.kind === 'offline' || a.kind === 'no_data') && (
+        {!interrupted && active.some((a) => a.kind === 'cpu') && (
+          <p className="monitor-caption">
+            {latestCpu === undefined
+              ? t(
+                  '暂无 CPU 读数。等待新的 CPU 采样确认告警是否恢复。',
+                  'No CPU reading available. Waiting for new CPU samples to confirm recovery.',
+                )
+              : t('设备最近上报的 CPU 使用率 ', 'Latest reported CPU use ') + reading(latestCpu)}
+          </p>
+        )}
+        {interrupted && (
           <p className="monitor-caption">
             {t(
               '数据已中断。此前的资源告警将等待新采样确认恢复。',

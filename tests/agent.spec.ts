@@ -389,6 +389,32 @@ test('recording needs local opt-in and explicit consent for every policy write',
   expect(current.policy.enabled).toBe(false)
 })
 
+test('keeps the CPU trigger value separate from absent or zero live readings', async ({ page }) => {
+  const noCpu = { ...metrics }
+  delete noCpu.cpu_busy_bp
+  const api = await fixture(page, [{ ...old, metrics: noCpu }])
+  const current = snapshot(old)
+  current.alerts.active[0]!.kind = 'cpu'
+  const traffic = await monitor(page, current)
+  await click(page, '历史与告警')
+  const alerts = page.locator('.monitor-alerts')
+  await expect(alerts).toContainText('触发时 93%')
+  await expect(alerts).toContainText('等待新的 CPU 采样')
+  await expect(alerts.locator('.active')).toContainText('CPU 使用率过高')
+  api.items = [{ ...old, metrics: { ...metrics, cpu_busy_bp: 0 } }]
+  await click(page, '刷新列表')
+  await expect(alerts).toContainText('设备最近上报的 CPU 使用率 0%')
+  await expect(alerts).not.toContainText('等待新的 CPU 采样')
+  await expect(alerts).toContainText('触发时 93%')
+  await click(page, 'English')
+  await expect(alerts).toContainText('At trigger 93%')
+  await expect(alerts).toContainText('Latest reported CPU use 0%')
+  api.items = [{ ...old, metrics: noCpu }]
+  await click(page, 'Refresh list')
+  await expect(alerts).toContainText('Waiting for new CPU samples')
+  await expect(alerts.locator('.active')).toContainText('High CPU use')
+  expect(traffic.writes).toBe(0)
+})
 test('gaps, closed alerts, host traffic and the accessible interval view work at phone width', async ({
   page,
 }) => {
