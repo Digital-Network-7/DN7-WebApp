@@ -9,10 +9,9 @@ import { Username } from '../account/Username'
 import { dn7Account, readName, type Profile } from '../account/names'
 import { ApiProblem, registrationEnabled } from '../api/client'
 import { useFiles } from '../transfer/useFiles'
-import { useAgents } from '../agent/useAgents'
+import { useAgents, type Confirmation, type ListedAgent } from '../agent/useAgents'
 import { AgentDialog, ChooseMethod, type AgentAction } from '../agent/Pair'
 import { AgentDetails, AgentRows } from '../agent/Device'
-import type { AgentDevice, Binding } from '../agent/wire'
 import { useTabs, TabList, Terminals } from '../terminal/Tabs'
 import { useBindings } from '../terminal/useBindings'
 import {
@@ -83,7 +82,7 @@ function Browser({
 }: {
   category: Category
   records: Catalog
-  agents: AgentDevice[]
+  agents: ListedAgent[]
   agentPager: ReturnType<typeof useAgents>['pager']
   agentId?: string
   selectAgent: (id: string) => void
@@ -434,10 +433,10 @@ export function Workspace({ session, signOut }: Props) {
     setAgentId(id)
     if (window.matchMedia('(max-width: 740px)').matches) setSidebar(false)
   }
-  function agentComplete(binding?: Binding) {
+  function agentComplete(confirmed?: Confirmation) {
     setAgentModal(null)
-    if (binding) selectAgent(binding.device_id)
-    void agents.refresh(binding?.device_id)
+    if (confirmed) selectAgent(confirmed.binding.device_id)
+    void agents.refresh(confirmed)
   }
   function navigate(record: Selection) {
     tabs.focus(null)

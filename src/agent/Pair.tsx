@@ -6,7 +6,8 @@ import { ApiProblem } from '../api/client'
 import { ProtocolFault } from '../api/wire'
 import { describe } from '../api/problems'
 import { Owner, AgentProblem } from './client'
-import { sameDevice, type AgentDevice, type Binding, type Inventory, type Preview } from './wire'
+import { sameDevice, type AgentDevice, type Inventory, type Preview } from './wire'
+import type { Confirmation } from './useAgents'
 
 export type AgentAction = { kind: 'pair' } | { kind: 'replace' | 'revoke'; item: AgentDevice }
 
@@ -126,7 +127,7 @@ interface Props {
   postpone: (until: number) => void
   dismiss: () => void
   expired: () => void
-  complete: (binding?: Binding) => void
+  complete: (confirmed?: Confirmation) => void
 }
 
 export function AgentDialog({
@@ -225,7 +226,8 @@ export function AgentDialog({
         if (alive.current) complete()
       } else if (preview) {
         const binding = await owner.confirm(preview)
-        if (alive.current) complete(binding)
+        if (alive.current)
+          complete({ binding, device_name: preview.device_name, replace: preview.replace })
       } else {
         const result = await owner.preview(code, existing)
         if (!alive.current) return

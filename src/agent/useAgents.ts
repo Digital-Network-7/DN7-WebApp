@@ -2,19 +2,32 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiProblem, verifySession } from '../api/client'
 import type { Session } from '../api/models'
 import { readAgents, readStandby, type Position } from './client'
-import type { Inventory, StandbyList } from './wire'
+import {
+  sameDevice,
+  type AgentDevice,
+  type Binding,
+  type Inventory,
+  type StandbyList,
+} from './wire'
+
+// Confirmation establishes the binding and name. Only a fresh directory can
+// establish presence, measurements and whether the owner can act on it.
+export type Confirmation = { binding: Binding; device_name: string; replace?: Binding }
+export type ListedAgent = AgentDevice & { verifying?: true }
+type Directory = Omit<Inventory, 'items'> & { items: ListedAgent[] }
 
 const disabled: Inventory = { enabled: false, items: [] }
 const period = 30_000
 
 export function useAgents(session: Session, signOut: (expired: boolean) => void) {
-  const [snapshot, setSnapshot] = useState<Inventory>(disabled)
+  const [snapshot, setSnapshot] = useState<Directory>(disabled)
   const [standby, setStandby] = useState<StandbyList>()
   const [stale, setStale] = useState(false)
   const [busy, setBusy] = useState(false)
   const [retryAt, setRetryAt] = useState(0)
   const active = useRef<AbortController | null>(null)
   const loaded = useRef<Position | null>(null)
+  const retired = useRef<Binding | undefined>(undefined)
   const [position, setPosition] = useState<Position | null>(null)
   const next = useRef<number | undefined>(undefined)
   const request = useCallback(
@@ -37,6 +50,9 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
         // Both lists are scoped to a cookie that can change in another tab.
         if (data.enabled || data.items.length) await verifySession(session, pending.signal)
         if (pending.signal.aborted) return
+        if (data.items.some((item) => sameDevice(item, retired.current))) {
+          throw new ApiProblem('invalid_response')
+        }
         loaded.current = page
         setPosition(page)
         setStandby(report)
@@ -95,7 +111,20 @@ export function useAgents(session: Session, signOut: (expired: boolean) => void)
           next: cursor ? () => void request({ after: cursor }) : undefined,
         }
       : undefined
-  function refresh(focus?: string) {
+  function refresh(confirmed?: Confirmation) {
+    const focus = confirmed?.binding.device_id
+    if (confirmed?.replace) {
+      const { replace, binding, device_name } = confirmed
+      retired.current = replace
+      setSnapshot((current) => ({
+        ...current,
+        items: current.items.map((item) =>
+          sameDevice(item, replace)
+            ? { ...binding, device_name, online: false, verifying: true }
+            : item,
+        ),
+      }))
+    }
     if (focus && (pager || snapshot.items.length === 128)) return request({ from: focus })
     return request()
   }

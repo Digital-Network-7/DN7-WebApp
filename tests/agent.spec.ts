@@ -486,3 +486,54 @@ test('directory paging keeps standby on the same page and installation without l
   expect(paths.at(-1)).toBe('devices')
   await expect(page.getByRole('main').getByText('待命已确认')).toHaveCount(0)
 })
+
+test('confirmed replacement retires the old installation before the directory returns', async ({
+  page,
+}) => {
+  const api = await fixture(page, [old])
+  api.routes = [{ ...referenceOf(old), ready: true }]
+  await click(page, '刷新列表')
+  const main = page.getByRole('main')
+  await expect(main).toContainText('待命已确认')
+  await monitor(page, snapshot(old))
+  await click(page, '历史与告警')
+  await expect(main).toContainText('根磁盘使用率过高')
+  await click(page, '更换安装')
+  await review(page)
+  await page.getByRole('checkbox').check()
+  let delayed: Route | undefined
+  await page.route(
+    '**/agent/devices',
+    (route) => {
+      delayed = route
+    },
+    { times: 1 },
+  )
+  await click(page, '确认更换')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect.poll(() => !!delayed).toBe(true)
+  await expect(main).toContainText(next.agent_id)
+  await expect(main).toContainText(pending.device_name)
+  await expect(main).not.toContainText(old.agent_id)
+  await expect(main.locator('.presence')).toHaveText('核对中')
+  await expect(button(page, '更换安装')).toBeDisabled()
+  await expect(button(page, '撤销绑定')).toBeDisabled()
+  await expect(button(page, '历史与告警')).toBeDisabled()
+  await expect(page.locator('.presence.online')).toHaveCount(0)
+  await expect(main).not.toContainText('待命已确认')
+  await expect(main).not.toContainText('6.25%')
+  await expect(main.locator('.monitor-panel')).toHaveCount(0)
+  // An old but well-formed response must never reinstate the retired installation.
+  await delayed!.fulfill({ json: { enabled: true, items: [old] } })
+  await expect(button(page, '刷新列表')).toBeEnabled()
+  await expect(main.locator('.presence')).toHaveText('状态未知')
+  await expect(button(page, '撤销绑定')).toBeDisabled()
+  await expect(main).not.toContainText(old.agent_id)
+  await expect(page.locator('.presence.online')).toHaveCount(0)
+  api.items = [{ ...next, device_name: pending.device_name, online: false }]
+  await click(page, '刷新列表')
+  await expect(main).toContainText(next.agent_id)
+  await expect(main.locator('.presence')).toHaveText('离线')
+  await expect(button(page, '历史与告警')).toHaveAttribute('aria-expanded', 'false')
+  await expect(button(page, '撤销绑定')).toBeEnabled()
+})

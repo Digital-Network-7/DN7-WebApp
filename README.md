@@ -145,7 +145,7 @@ Expand **History and alerts** on an Agent to load recording settings. On Linux s
 
 An online Agent has registered with Server. **Standby confirmed** additionally requires a fresh `GET /api/v1/agent/routes` result for the same device and installation under the current account. Switching accounts, hiding the page, a mismatched binding or a failed check clears that indication. Standby is read-only. It exposes no node selector and grants no SSH or file access.
 
-**Replace** identifies the exact installation that will be revoked. The replacement keeps the device ID and receives a new Agent ID. **Revoke binding** remains available for existing offline devices even if new enrollment has been disabled. After an ambiguous write, refresh the list and verify the binding before trying again.
+**Replace** identifies the exact installation that will be revoked. The replacement keeps the device ID and receives a new Agent ID. Confirmation immediately clears the old installation’s status, metrics and monitoring panel. The new installation shows **Checking** until the directory verifies its status. **Revoke binding** remains available for existing offline devices even if new enrollment has been disabled. After an ambiguous write, refresh the list and verify the binding before trying again.
 
 ## Session and data handling
 

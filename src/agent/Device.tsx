@@ -15,7 +15,8 @@ import { useState, type ReactNode } from 'react'
 import { useLocale } from '../ui/locale'
 import { IconButton } from '../ui/common'
 import { basisPoints, bytes, rate } from './values'
-import { standbyStatus, type StandbyList, type AgentDevice, type Metrics } from './wire'
+import { standbyStatus, type StandbyList, type Metrics } from './wire'
+import type { ListedAgent } from './useAgents'
 import type { AgentAction } from './Pair'
 import type { Session, SignOut } from '../api/models'
 import { Monitoring } from './monitor/Monitoring'
@@ -26,16 +27,18 @@ function Presence({
   stale,
   compact = false,
 }: {
-  item: AgentDevice
+  item: ListedAgent
   stale: boolean
   compact?: boolean
 }) {
   const { t } = useLocale()
   const state = stale
     ? t('状态未知', 'Unknown')
-    : item.online
-      ? t('在线', 'Online')
-      : t('离线', 'Offline')
+    : item.verifying
+      ? t('核对中', 'Checking')
+      : item.online
+        ? t('在线', 'Online')
+        : t('离线', 'Offline')
   return (
     <span className={'presence' + (item.online && !stale ? ' online' : '')}>
       <i aria-hidden="true" />
@@ -52,7 +55,7 @@ export function AgentRows({
   open,
   stale,
 }: {
-  items: AgentDevice[]
+  items: ListedAgent[]
   active?: string
   filtering: boolean
   open: (id: string) => void
@@ -175,19 +178,20 @@ export function AgentDetails({
   signOut,
   item,
   show,
-  stale,
+  stale: unavailable,
   enabled,
   standby,
 }: {
   session: Session
   signOut: SignOut
   standby?: StandbyList
-  item: AgentDevice
+  item: ListedAgent
   show: (action: AgentAction) => void
   stale: boolean
   enabled: boolean
 }) {
   const { t } = useLocale()
+  const stale = unavailable || !!item.verifying
   const ready = stale || !enabled ? undefined : standbyStatus(item, standby)
   return (
     <div className="detail-scroll">
@@ -200,7 +204,7 @@ export function AgentDetails({
             <h1>
               <bdi>{item.device_name}</bdi>
             </h1>
-            <Presence item={item} stale={stale} />
+            <Presence item={item} stale={unavailable} />
           </div>
           {enabled && (
             <button
@@ -241,14 +245,16 @@ export function AgentDetails({
             <Resources data={item.metrics} />
           ) : (
             <p className="hint">
-              {stale
+              {unavailable
                 ? t('无法确认最新状态，请刷新列表。', 'Refresh to check the latest status.')
-                : item.online
-                  ? t('未收到资源指标。', 'No metrics reported.')
-                  : t(
-                      '设备离线，等待 Agent 重新连接。',
-                      'Offline. Waiting for the Agent to reconnect.',
-                    )}
+                : item.verifying
+                  ? t('正在核对新安装的状态…', 'Checking the new installation…')
+                  : item.online
+                    ? t('未收到资源指标。', 'No metrics reported.')
+                    : t(
+                        '设备离线，等待 Agent 重新连接。',
+                        'Offline. Waiting for the Agent to reconnect.',
+                      )}
             </p>
           )}
         </section>
